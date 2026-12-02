@@ -208,11 +208,32 @@ app.registerExtension({
                 render();
                 list.scrollTop = list.scrollHeight;
             };
+            const jsonFileInput = el("input", "display:none;");
+            jsonFileInput.type = "file";
+            jsonFileInput.accept = ".json,application/json";
+            toolbar.appendChild(jsonFileInput);
             importBtn.onclick = () => {
-                const raw = prompt("既存のAnima Character v2 JSONを貼り付けてください");
-                if (!raw) return;
-                if (dirty && !confirm("未保存の編集を破棄して読み込みますか？")) return;
-                try { loadData(raw); switchTab("review"); } catch (err) { alert(`読込失敗: ${err.message}`); }
+                jsonFileInput.value = "";
+                jsonFileInput.click();
+            };
+            jsonFileInput.onchange = async () => {
+                const file = jsonFileInput.files?.[0];
+                if (!file) return;
+                importBtn.disabled = true;
+                try {
+                    const raw = await file.text();
+                    const incoming = normalized(raw.replace(/^\uFEFF/, ""));
+                    if (dirty && !confirm("未保存の編集を破棄して読み込みますか？")) return;
+                    loadData(incoming);
+                    filter.value = "all";
+                    render();
+                    switchTab("review");
+                } catch (err) {
+                    alert(`読込失敗: ${err.message}`);
+                } finally {
+                    jsonFileInput.value = "";
+                    importBtn.disabled = false;
+                }
             };
             toReview.onclick = () => switchTab("review");
             jsonBtn.onclick = () => {
