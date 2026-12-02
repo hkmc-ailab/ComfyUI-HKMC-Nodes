@@ -1,0 +1,157 @@
+[
+  {
+    "id": "default_shock",
+    "name": "白目驚き",
+    "prompt": "exaggerated shock, white-out eyes with tiny pinpoint pupils, jaw-dropped agape mouth, giant sweatdrop, trembling"
+  },
+  {
+    "id": "default_panic",
+    "name": "ぐるぐる目パニック",
+    "prompt": "frantic panic, spinning spiral eyes, wide wavy yelling mouth, flying sweatdrops, clutching head"
+  },
+  {
+    "id": "3f0bf2e4fe",
+    "name": "目玉飛び出し驚愕",
+    "prompt": "comical shock, eyes popping out, wide screaming mouth, hands raised in panic, motion lines"
+  },
+  {
+    "id": "fbb29effdb",
+    "name": "冷や汗ダラダラ焦り",
+    "prompt": "extreme nervous sweat, darting tiny pupils, stiff forced grin, drenched in sweatdrops, pale face"
+  },
+  {
+    "id": "d5ebd10fca",
+    "name": "アゴ外れ硬直",
+    "prompt": "utter disbelief, exaggerated long jaw drop, blank white eyes, frozen stiff posture, shock lines"
+  },
+  {
+    "id": "5c69ecc5af",
+    "name": "ガーン（青ざめ縦線）",
+    "prompt": "gloom expression, dark vertical shadow lines on forehead, blank white eyes, wavy frown, pale face"
+  },
+  {
+    "id": "d42f9ca1f6",
+    "name": "魂抜け（幽体離脱）",
+    "prompt": "soul leaving body, little white ghost floating out of open mouth, dead blank eyes, slumped shoulders"
+  },
+  {
+    "id": "f84a37b259",
+    "name": "燃え尽き真っ白灰化",
+    "prompt": "completely burned out, hollow empty eyes, slack open mouth, drained pale colors, defeated"
+  },
+  {
+    "id": "21f4585c97",
+    "name": "目が死んでる笑顔",
+    "prompt": "dead-eyed fake smile, hollow lifeless eyes, twitching forced smile, dark shadow over upper face"
+  },
+  {
+    "id": "864ff3575e",
+    "name": "絶望の頭抱え",
+    "prompt": "clutching head in despair, tightly shut trembling eyes, gritted wavy teeth, dark gloom aura"
+  },
+  {
+    "id": "df04e81883",
+    "name": "ギザ歯ブチギレ怒鳴り",
+    "prompt": "comical rage, sharp zigzag teeth, white-out angry eyes, shouting, bulging anger vein, speed lines"
+  },
+  {
+    "id": "e5fc367d88",
+    "name": "血管ビキビキ静かな怒り",
+    "prompt": "seething comical anger, multiple bulging anger veins, twitching eye, creepy forced smile, dark aura"
+  },
+  {
+    "id": "62ce990726",
+    "name": "鬼の形相（白目キレ顔）",
+    "prompt": "demonic gag face, glaring white-out eyes, snarling wide mouth, sharp fangs, fiery aura"
+  },
+  {
+    "id": "d8400542c7",
+    "name": "呆れツッコミ（半目＋波口）",
+    "prompt": "exasperated disbelief, half-closed flat eyes, wide wavy complaining mouth, sweatdrop, protesting hand"
+  },
+  {
+    "id": "cc660c3b7a",
+    "name": "最大級ふくれっ面",
+    "prompt": "exaggerated puffed cheeks, pouting furiously, furrowed eyebrows, grumpy narrowed eyes, huffing"
+  },
+  {
+    "id": "ee8c8dab26",
+    "name": "悪巧み猫口ニヤリ",
+    "prompt": "scheming mischievous grin, wide cat-like smirk with fang, half-closed smug eyes, narrow pupils"
+  },
+  {
+    "id": "a803380b81",
+    "name": "やりすぎドヤ顔",
+    "prompt": "over-the-top smug face, closed proud eyes, wide confident grin, sparkling aura"
+  },
+  {
+    "id": "2df2fe70e6",
+    "name": "ゲス顔（見下し笑い）",
+    "prompt": "wicked sneer, sadistic wide grin, narrowed glowing eyes, dark shading on face, head tilted back"
+  },
+  {
+    "id": "5759ba356e",
+    "name": "よだれ垂らし欲望顔",
+    "prompt": "drooling greedily, sparkling wide eyes, open grinning mouth, heavy blush"
+  },
+  {
+    "id": "4f16cbd49a",
+    "name": "ニチャァ（不気味な含み笑い）",
+    "prompt": "creepy stifled laugh, squinting eyes, wide curved grin, blushing cheeks, trembling shoulders"
+  },
+  {
+    "id": "3e35a77b83",
+    "name": "滝涙ギャグ号泣",
+    "prompt": "comical waterfall tears, fountain crying, squeezed shut eyes, wide bawling wavy mouth"
+  },
+  {
+    "id": "4e0881a770",
+    "name": "必死の言い訳（涙目ギザ歯）",
+    "prompt": "flustered protest, watery white-out eyes, zigzag teeth yelling, heavy blush, waving hands in denial"
+  },
+  {
+    "id": "2960a5b0da",
+    "name": "鼻血ブー（昇天）",
+    "prompt": "comical nosebleed, spurting blood from nose, rolled-back white eyes, blissful grin, fainting"
+  },
+  {
+    "id": "ebfb489cd0",
+    "name": "ゆでダコ赤面パニック",
+    "prompt": "overheated red face, steam blowing from ears, spinning dizzy eyes, wavy panicked mouth, heavy blush"
+  },
+  {
+    "id": "8cdd7c9ec1",
+    "name": "ぴえん懇願（巨大ウルウル瞳）",
+    "prompt": "exaggerated puppy eyes, huge sparkling watery eyes, trembling lower lip, clasping hands pleading"
+  },
+  {
+    "id": "00fd0a1f8a",
+    "name": "究極のジト目（無感情）",
+    "prompt": "extreme jitome, flat half-closed deadpan eyes, tiny straight line mouth, blank expression"
+  },
+  {
+    "id": "844e0cb373",
+    "name": "変顔（あっかんべー）",
+    "prompt": "silly mocking face, sticking tongue out, pulling lower eyelid down, winking playfully"
+  },
+  {
+    "id": "b665c537cc",
+    "name": "酸っぱい顔（顔面中央寄せ）",
+    "prompt": "sour puckered face, face scrunched toward center, tightly squeezed eyes, tiny puckered mouth"
+  },
+  {
+    "id": "ee1e882451",
+    "name": "目がハート（骨抜きメロメロ）",
+    "prompt": "lovestruck gag face, giant pink heart-shaped pupils, drooling wide smile, heavy blush, floating hearts"
+  },
+  {
+    "id": "79fce314c2",
+    "name": "気絶・ノックアウト（×目）",
+    "prompt": "knocked out dizzy face, X-shaped eyes, tongue sticking out sideways, spinning stars around head"
+  },
+  {
+    "id": "ab141836b8",
+    "name": "目を見開き目が点",
+    "prompt": "(wide-eyed:1.4), (constricted pupils:1.5), (small irises:1.3), shocked, open mouth, sweatdrop"
+  }
+]
