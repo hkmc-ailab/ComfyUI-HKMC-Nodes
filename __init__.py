@@ -3,6 +3,7 @@ import os
 WEB_DIRECTORY = "./web"
 
 from .anima_prompt_director import AnimaPromptDirector
+from .anima_prompt_injector import AnimaPromptInjector
 from .anima_character_extractor import AnimaCharacterExtractor
 from .anima_resolution import AnimaResolutionSelector
 from .anima_dataset_stacker import AnimaDatasetStacker
@@ -30,6 +31,7 @@ from .h3_hub_nodes import H3SeedHub, H3LatentLoader, H3LatentCacher
 
 NODE_CLASS_MAPPINGS = {
     "AnimaPromptDirector": AnimaPromptDirector,
+    "AnimaPromptInjector": AnimaPromptInjector,
     "AnimaCharacterExtractor": AnimaCharacterExtractor,
     "AnimaResolutionSelector": AnimaResolutionSelector,
     "AnimaDatasetStacker": AnimaDatasetStacker,
@@ -57,6 +59,7 @@ NODE_CLASS_MAPPINGS = {
 
 NODE_DISPLAY_NAME_MAPPINGS = {
     "AnimaPromptDirector": "Anima Prompt Director",
+    "AnimaPromptInjector": "Anima Prompt Injector",
     "AnimaCharacterExtractor": "Anima Character Extractor",
     "AnimaResolutionSelector": "Anima Resolution Selector",
     "AnimaDatasetStacker": "Anima Dataset Stacker",

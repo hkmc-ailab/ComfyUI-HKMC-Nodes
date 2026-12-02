@@ -512,7 +512,6 @@ def _h3_render_inline_dialogue(action, events, *, definitions=None, references=N
                 speech += " Use an unreferenced voice for this line."
         return "\n" + speech + " All other characters remain non-vocal and do not lip-sync during this line.\n"
 
-    # Remove brackets added to internal markers before inserting the original dialogue.
     action = _H3_WRAPPED_INLINE_DIALOGUE.sub(r"\1", action)
     return _H3_INLINE_DIALOGUE.sub(render, action).strip() + (
         "\nSpeech: Only the tagged lines have audible voices or speech-related lip movement. "
@@ -988,7 +987,6 @@ def _h3_normalize_input_names(inputs):
     for key, value in inputs.items():
         if isinstance(value, str) and (key in ("overall_story", "situation") or
                 re.fullmatch(r"(?:shot[1-4]_action|c(?:[1-9]|10)_(?:s[1-4]_action|prompt))", key)):
-            # Only convert names; leave existing Subject spelling to existing pipeline.
             parts = _H3_BULK_QUOTED_TEXT.split(value)
             for i in range(0, len(parts), 2):
                 parts[i] = convert_named_subjects(parts[i], names, ignore_case=True)
@@ -1444,8 +1442,6 @@ def build_and_generate_prompt(kwargs):
 
     def normalize_summary(raw):
         body = protect_subject_tags(restore_marker_variants(clean_summary_translation(raw)))
-        # Recover bare subject references emitted by the translator, not names.
-        # Leave unexpected IDs protected too, so validation still rejects them.
         if explicit_tags:
             body = re.sub(
                 r"(?i)(?<![\w<])Subject[ \t]+([1-5])(?![\w>])",
@@ -3979,7 +3975,6 @@ async def _generate_bulk_storyboard_shots(data, prompt, shot_count, names, sourc
     raise ValueError("旧おまかせの絵コンテ生成が不完全でした（" + feedback + "）。")
 
 
-# Optional Japanese animation direction: creative planning, then timed storyboarding.
 _H3_ANIME_GENRES = ('auto', 'daily', 'comedy', 'gag', 'battle', 'serious', 'emotion', 'romance', 'horror', 'fantasy')
 def _h3_anime_rules(genre):
     if not isinstance(genre, str) or genre not in _H3_ANIME_GENRES:
@@ -3999,7 +3994,6 @@ def _h3_anime_rules(genre):
 
 
 def _h3_anime_subject_context(data, names, slots):
-    # Only pass existing settings; never infer relationships from a character's name.
     entries = []
     for slot in sorted(slots):
         enabled = bool(data.get(f"char{slot}_enabled", False))
@@ -4041,7 +4035,6 @@ def _h3_anime_check_coverage(story, text, source_slots, used_slots):
     if source_slots - used_slots:
         raise ValueError("原案のSubjectタグが欠落しています: " + ", ".join(
             f"<subject {slot}>" for slot in sorted(source_slots - used_slots)))
-    # Keep actual quoted lines verbatim and in order. Do not add dialogue.
     quote_pattern = r'<d>.*?</d>|「[^」]*」|『[^』]*』'
     original = re.findall(quote_pattern, story, re.I | re.S)
     generated = re.findall(quote_pattern, text, re.I | re.S)
@@ -4067,7 +4060,6 @@ def _h3_anime_fit_duration_ticks(weights, total_ticks):
     remaining = total_ticks
     while active:
         weight_sum = sum(weights[i] for i in active)
-        # Reserve the minimum for any shot that would otherwise be too short.
         too_short = [i for i in active if remaining * weights[i] < minimum * weight_sum]
         if too_short:
             for i in too_short:
@@ -4121,7 +4113,6 @@ def _h3_repair_subject_typos(text):
 
 
 def _h3_free_normalize(action, names, allowed_slots):
-    # Remove only known formatting wrappers and isolated trailing angle brackets.
     parts = _H3_BULK_QUOTED_TEXT.split(action)
     for i in range(0, len(parts), 2):
         parts[i] = re.sub(r"</?(?:b|strong|i|em)\s*>", "", parts[i], flags=re.I)
@@ -4165,7 +4156,6 @@ def _h3_free_parse(raw, duration, names, story, source_slots, allowed_slots, exp
         parts[i] = re.sub(r"[<＜][ \t]*(?:shot|ショット)[ \t]*([0-9０-９]+)[ \t]*(?:[>＞][ \t]*[:：]?|[:：][ \t]*[>＞]?)", lambda m: f"\nショット{int(m.group(1))}：", parts[i], flags=re.I)
         parts[i] = re.sub(r"(?im)^[ \t]*(?:#{1,6}[ \t]*)?(?:\*\*)?[【\[]\s*(?:shot|ショット)[ \t]*([0-9０-９]+)[ \t]*[】\]][ \t]*(?:[:：])?(?:\*\*)?", lambda m: f"ショット{int(m.group(1))}：", parts[i])
     raw = "".join(parts)
-    # Ignore header-like text inside dialogue, retaining original offsets.
     masked = "".join(part if i % 2 == 0 else re.sub(r"[^\n]", "\ufffc", part) for i, part in enumerate(_H3_BULK_QUOTED_TEXT.split(raw)))
     headers = list(_H3_FREE_HEADER.finditer(masked))
     max_shots = min(4, duration * 2)
@@ -4242,7 +4232,6 @@ def _h3_baseline_prompt(story, duration, count, data=None, source_slots=None):
 
 
 def _h3_dialogue_instruction(story):
-    # Unquoted speech can exist; do not suppress it solely because quotes are absent.
     if re.search(r'<d>|「|『|"|セリフ|台詞|発声|叫|話[すし]|会話|談笑|言[ういっ]|呟|つぶや|囁|ささや|声|歌[ういっ]|挨拶|返事|呼びかけ|悲鳴|掛け声|口ずさ|笑い声|しゃべ|喋|語[るり]|質問|答[ええ]|説明|告[げぐ]|尋[ね]', story, re.I):
         return "セリフ・発声は原案の指定だけを維持し、新しく創作しないでください。"
     return "全編セリフ・発声なし（効果音は別）。感情は表情・視線・仕草で示し、仮のセリフや心の声も書かないでください。"
@@ -4257,7 +4246,6 @@ def _h3_validate_design_memo(memo, count, names, allowed_slots):
     if memo.startswith("```") and memo.endswith("```"):
         memo = re.sub(r"^```[^\n]*\n|\n```$", "", memo).strip()
     memo = _h3_normalize_decorated_headers(memo)
-    # Bare numeric headings are safe only on their own line before a field.
     parts = _H3_BULK_QUOTED_TEXT.split(memo)
     for j in range(0, len(parts), 2):
         parts[j] = re.sub(r"(?m)^[ \t]*([0-9０-９]+)[ \t]*[:：]?[ \t]*\n(?=[ \t]*(?:原案|撮影|芝居|芝稽|追加演出|演出補足|予備動作|リアクション)[ \t]*[:：])", r"ショット\1：\n", parts[j])
@@ -4300,14 +4288,12 @@ def _h3_design_prompt(story, duration, count, data, source_slots):
 
 
 def _h3_ultra_partition(story, count):
-    # Keep exact source slices; never split dialogue or tags.
     protected = [(m.start(), m.end()) for m in _H3_BULK_QUOTED_TEXT.finditer(story)]
     protected += [(m.start(), m.end()) for m in re.finditer(r"<[^<>]*>", story)]
     candidates = [(m.end(), 0 if m.group() in "。！？\n" else 1)
                   for m in re.finditer(r"[。！？\n、]", story)
                   if not any(a < m.end() < b for a, b in protected)
                   and story[:m.end()].strip() and story[m.end():].strip()]
-    # Prefer sentence boundaries, but allow clauses when necessary.
     cuts = []
     last = 0
     for i in range(1, count):
@@ -4361,10 +4347,9 @@ def _h3_ultra_join(memo, count, story):
             key = "演出補足" if f.group(1) == "追加演出" else f.group(1)
             v = body[f.end():fields[j+1].start() if j+1<len(fields) else len(body)].strip()
             if key == "原案":
-                continue  # Never trust a model's copy of the source.
+                continue  
             if key in values:
                 continue
-            # Reject ambiguous angle tags without guessing the intended person.
             unquoted = "".join(_H3_BULK_QUOTED_TEXT.split(v)[::2])
             if re.search(r"[<＜>＞]", re.sub(r"<subject [1-5]>", "", unquoted, flags=re.I)):
                 _h3_free_warn(f"超高速ショット{i}の{key}に不明なタグがあるため、その追加演出を除外しました。")
@@ -4417,7 +4402,6 @@ def _h3_baseline_llm(data, prompt, *, think_override=None, stage="baseline"):
         print("[H3 Prompt Director] Baseline: non-Ollama provider; existing API settings retained", flush=True)
         return _director_llm_input(data, prompt, include_gender=False)
     model = model or "qwen2.5:7b-instruct-q5_K_M"
-    # Chat endpoint mirrors the interactive CLI's user-message format.
     think = data.get("llm_thinking") == "ON" if think_override is None else think_override
     print(f"[H3 Prompt Director] LLM stage: {stage}", flush=True)
     payload = {"model": model, "messages": [{"role": "user", "content": prompt}],
@@ -5027,7 +5011,6 @@ class H3PromptDirectorGUI:
 
         for i in range(1, 6):
             inputs["required"][f"char{i}_alias"] = ("STRING", {"default": ""})
-        # Append only, preserving the widget positions of older workflows.
         for i in range(1, 6):
             inputs["required"][f"char{i}_gender"] = (["未指定", "男性", "女性"], {"default": "未指定"})
         inputs["required"]["llm_thinking"] = (["OFF", "ON", "FAST", "ULTRA"], {"default": "ULTRA"})

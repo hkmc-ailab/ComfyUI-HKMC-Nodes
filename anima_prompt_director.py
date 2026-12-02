@@ -184,6 +184,9 @@ class AnimaPromptDirector:
                 "scene_translation_source": ("STRING", {"default": ""}),
                 "scene_translation_text": ("STRING", {"default": ""}),
                 "manual_prompt_override": ("BOOLEAN", {"default": False}),
+            },
+            "optional": {
+                "expression_override": ("STRING", {"forceInput": True, "default": ""}),
             }
         }
 
@@ -347,6 +350,75 @@ class AnimaPromptDirector:
                 seen.add(normalized)
                 selected.append(tag)
         return selected
+
+    EXPRESSION_EXCLUDE_FACE_WORDS = (
+        "eye", "eyes", "iris", "pupil", "pupils", "eyelash", "eyelashes",
+        "eyebrow", "eyebrows", "mouth", "lip", "lips", "teeth", "fang", "tongue",
+        "smile", "grin", "smirk", "frown", "stoic", "calm", "neutral", "expressionless"
+    )
+    HAND_ACTION_HINTS = (
+        "hand", "hands", "arm", "arms", "clutching", "waving", "facepalm",
+        "pointing", "clasping", "raised", "gesture"
+    )
+    HELD_ITEM_WORDS = (
+        "holding", "wand", "staff", "stick", "sword", "weapon", "book", "cup"
+    )
+
+    EYE_COLOR_PATTERN = re.compile(
+        r"\b((?:(?:light|dark|pale|deep|bright|vivid|reddish|bluish|greenish|golden|grayish|greyish|yellowish|brownish|icy|sky|emerald|ruby|wine|amber|navy|rose|steel|silver)[ -]+)*(?:red|blue|green|brown|black|white|gray|grey|purple|violet|pink|orange|yellow|gold|golden|amber|hazel|cyan|teal|turquoise|silver|crimson|scarlet|magenta|aqua|lavender|indigo|maroon|emerald|ruby))\s+(eyes?|irises|iris)\b", re.I
+    )
+    EYE_COLOR_REPLACEMENT = re.compile(
+        r"\b(?:no (?:irises|iris|eyes)|(?:blank white|blank|empty|solid white|spiral|swirly|swirling|dot|cross|star-shaped|heart-shaped|button) eyes|(?:eyes|irises) (?:without|with no) (?:irises|pupils)|heterochromia)\b", re.I
+    )
+
+    @classmethod
+    def eye_color_tags(cls, text):
+        normalized = text.replace("_", " ")
+        return [f"{m.group(1)} eyes" for m in cls.EYE_COLOR_PATTERN.finditer(normalized)]
+
+    @classmethod
+    def replaces_eye_color(cls, text):
+        return bool(cls.eye_color_tags(text) or cls.EYE_COLOR_REPLACEMENT.search(text.replace("_", " ")))
+
+    def filter_tags_for_expression_override(self, records, selected_tags, override_text):
+        if not override_text or not selected_tags:
+            return selected_tags
+
+        override_lower = override_text.lower()
+        needs_free_hands = any(re.search(r'\b' + re.escape(w) + r'\b', override_lower) for w in self.HAND_ACTION_HINTS)
+
+        cat_map = {r["text"].strip().casefold(): r.get("category", "other").lower() for r in records if r.get("text")}
+
+        filtered = []
+        preserve_eye_color = not self.replaces_eye_color(override_text)
+        for tag in selected_tags:
+            t_lower = tag.casefold()
+            cat = cat_map.get(t_lower, "other")
+            colors = self.eye_color_tags(tag)
+            if colors:
+                if preserve_eye_color:
+                    for color in colors:
+                        value = tag if re.fullmatch(r"\(?" + re.escape(color.casefold()) + r"(?:\s*:\s*[0-9.]+)?\)?", tag.strip().casefold().replace("_", " ")) else color
+                        if value.casefold() not in {item.casefold() for item in filtered}:
+                            filtered.append(value)
+                continue
+
+            if cat in ("expression", "pose"):
+                continue
+
+            if cat == "face" or any(re.search(r'\b' + re.escape(w) + r'\b', t_lower) for w in self.EXPRESSION_EXCLUDE_FACE_WORDS):
+                if any(re.search(r'\b' + re.escape(w) + r'\b', t_lower) for w in self.EXPRESSION_EXCLUDE_FACE_WORDS):
+                    print(f"[AnimaPromptDirector] [Gag Override] Removed face/eye tag: '{tag}'")
+                    continue
+
+            if needs_free_hands and cat in ("accessories", "hands", "other"):
+                if any(re.search(r'\b' + re.escape(w) + r'\b', t_lower) for w in self.HELD_ITEM_WORDS):
+                    print(f"[AnimaPromptDirector] [Gag Override] Freed hands by removing: '{tag}'")
+                    continue
+
+            filtered.append(tag)
+
+        return filtered
 
     def call_llm(self, provider, api_key, model_name, user_text, convert_all=False, creative_mode="オフ"):
         if provider == "None (Raw Tag)" or not user_text.strip():
@@ -515,14 +587,14 @@ class AnimaPromptDirector:
                           part_head, part_upper, part_waist, part_lower, part_legs, full_back_view,
                           quality_prompt, scene_prompt, llm_provider, llm_api_key, llm_model, creative_mode, convert_all_to_natural,
                           enable_negative, negative_preset, negative_prompt, lock_final_prompt, final_positive_prompt, shot_choice="上半身", angle_choice="正面", preview_generation=False, character_tag_selection="",
-                          scene_translation_source="", scene_translation_text="", manual_prompt_override=False, live_preview=False, background_only=False):
+                          scene_translation_source="", scene_translation_text="", manual_prompt_override=False, live_preview=False, background_only=False, expression_override=""):
 
         enable_director = True
         enable_negative = True
         background_only = bool(background_only and character_preset == "None" and llm_provider != "None (Raw Tag)")
+        resolved_override = self.resolve_wildcards((expression_override or "").strip()).strip(" ,")
+        has_expression_override = bool(resolved_override) and not background_only
 
-        # Scene translation is cached separately. Python-generated settings are
-        # composed afresh every queue execution, without an LLM call.
         translated_scene = (scene_translation_text or "").strip()
         scene_source = (scene_prompt or "").strip()
         scene_valid = not scene_source or (
@@ -532,7 +604,6 @@ class AnimaPromptDirector:
             raise ValueError("日本語のシーンが未変換、または変更されています。［プロンプト生成］でシーンを変換してください。")
 
         if preview_generation and not live_preview and llm_provider != "None (Raw Tag)":
-            # Explicit button action: the only place that calls the LLM.
             translated_scene = self.call_llm(
                 llm_provider, llm_api_key, llm_model,
                 self.resolve_wildcards(scene_source),
@@ -593,6 +664,10 @@ class AnimaPromptDirector:
 
             if background_only:
                 neg_parts.append(BACKGROUND_ONLY_NEGATIVE)
+            if has_expression_override:
+                neg_parts.append("pretty, calm, neutral face, expressionless, stoic, chibi, 4-panel")
+                if self.EYE_COLOR_REPLACEMENT.search(resolved_override.replace("_", " ")) and not self.eye_color_tags(resolved_override):
+                    neg_parts.append("detailed eyes, iris, pupils")
             full_neg_text = ", ".join(neg_parts)
             clean_neg = self.clean_for_clip(full_neg_text)
             neg_conditioning = self.encode_text(clip, clean_neg)
@@ -601,7 +676,12 @@ class AnimaPromptDirector:
             neg_conditioning = self.encode_text(clip, "")
 
         if llm_provider == "None (Raw Tag)" or (manual_prompt_override and final_positive_prompt.strip()):
-            structured_positive = self.resolve_wildcards(final_positive_prompt.strip())
+            base_positive = self.resolve_wildcards(final_positive_prompt.strip())
+            if has_expression_override:
+                boosted = resolved_override if resolved_override.startswith("(") else f"({resolved_override}:1.25)"
+                structured_positive = f"# --- EXPRESSION OVERRIDE ---\n{boosted},\n\n{base_positive}"
+            else:
+                structured_positive = base_positive
         else:
             parsed = self.parse_character_file(character_preset)
             sections_list = []
@@ -613,12 +693,16 @@ class AnimaPromptDirector:
             if quality_prompt.strip():
                 resolved_q = self.resolve_wildcards(quality_prompt.strip())
                 resolved_q = self.filter_front_elements(resolved_q, is_back_view=is_back_view)
+                if has_expression_override:
+                    resolved_q = re.sub(r'\bvery aesthetic\b\s*,?\s*', '', resolved_q, flags=re.I)
                 clean_q = resolved_q.rstrip(" ,")
                 if clean_q:
                     sections_list.append(("# --- QUALITY & BASE ---", clean_q))
 
-            # Only the separately cached scene is LLM-generated. An outdated
-            # translation is never silently used for a changed Japanese scene.
+            if has_expression_override:
+                boosted = resolved_override if resolved_override.startswith("(") else f"({resolved_override}:1.25)"
+                sections_list.append(("# --- EXPRESSION OVERRIDE ---", boosted))
+
             processed_scene = translated_scene if scene_valid else "[Scene changed: press プロンプト生成 to translate]"
             if processed_scene:
                 clean_s = processed_scene.rstrip(" ,")
@@ -629,6 +713,8 @@ class AnimaPromptDirector:
                 sections_list.append(("# --- POSE ENFORCEMENT ---", back_enforce))
 
             selected_tags = [] if background_only else self.select_character_tags(parsed, character_preset, character_tag_selection)
+            if has_expression_override:
+                selected_tags = self.filter_tags_for_expression_override(parsed, selected_tags, resolved_override)
             if selected_tags:
                 sections_list.append(("# --- CHARACTER DESIGN (JSON PRESET) ---", ", ".join(selected_tags)))
 

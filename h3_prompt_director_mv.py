@@ -1,4 +1,3 @@
-# h3_prompt_director_mv_20.py
 import os
 import re
 import json
