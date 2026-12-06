@@ -1533,6 +1533,179 @@ app.registerExtension({
                 };
                 syncGenerationMode();
 
+                let dictionaryTarget = null;
+                let dictionaryPanel = null;
+                let dictionaryRefresh = () => {};
+                let dictionaryStop = () => {};
+                const closeDictionary = () => {
+                    dictionaryStop();
+                    dictionaryStop = () => {};
+                    dictionaryPanel?.remove();
+                    dictionaryPanel = null;
+                    dictionaryRefresh = () => {};
+                };
+                const dictionaryButton = document.createElement("button");
+                dictionaryButton.type = "button";
+                dictionaryButton.className = "h3-tag-btn";
+                dictionaryButton.textContent = "辞書";
+                dictionaryButton.style.marginLeft = "auto";
+                dictionaryButton.onclick = () => {
+                    if (dictionaryPanel) { closeDictionary(); return; }
+                    const panel = document.createElement("div");
+                    dictionaryPanel = panel;
+                    panel.style.cssText = "position:fixed;z-index:2147483646;left:0;top:0;width:390px;height:560px;transform-origin:0 0;min-width:240px;min-height:180px;resize:both;overflow:hidden;display:flex;flex-direction:column;gap:8px;padding:10px;box-sizing:border-box;background:#000000;color:#dbe0e6;border:1px solid #555860;border-radius:8px;box-shadow:0 6px 24px #0008;font:12px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;";
+                    const make = (tag, text, parent = panel) => {
+                        const el = document.createElement(tag);
+                        el.textContent = text;
+                        parent.appendChild(el);
+                        return el;
+                    };
+                    const button = (text, parent) => {
+                        const el = make("button", text, parent);
+                        el.type = "button";
+                        el.className = "h3-tag-btn";
+                        return el;
+                    };
+                    const header = make("div", "演出辞典");
+                    header.style.cssText = "display:flex;align-items:center;gap:8px;cursor:move;touch-action:none;font-weight:bold;color:#ffffff;background:#000000;border-bottom:1px solid #30353d;padding:2px 4px;";
+                    const minimize = button("−", header);
+                    minimize.style.marginLeft = "auto";
+                    const close = button("×", header);
+                    close.onclick = closeDictionary;
+                    for (const el of [minimize, close]) {
+                        el.style.setProperty("background", "#000000", "important");
+                        el.style.setProperty("background-image", "none", "important");
+                        el.style.setProperty("box-shadow", "none", "important");
+                    }
+                    const body = make("div", "");
+                    body.style.cssText = "display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;";
+                    const search = make("input", "", body);
+                    search.placeholder = "日本語・英語・意味で検索";
+                    const category = make("select", "", body);
+                    const list = make("div", "読み込み中…", body);
+                    list.style.cssText = "overflow:auto;flex:1;min-height:0;padding-right:4px;scrollbar-color:#555860 #101216;scrollbar-width:thin;";
+                    const status = make("div", "", body);
+                    status.style.color = "#9ed2b4";
+                    for (const el of [search, category]) el.style.cssText = "background:#202020;color:#eee;border:1px solid #555860;border-radius:6px;padding:6px;outline:none;";
+                    let entries = [];
+                    const valid = () => dictionaryTarget && root.contains(dictionaryTarget.editor) && dictionaryTarget.editor.isConnected && dictionaryTarget.editor.getClientRects().length && !h3Disposed;
+                    dictionaryRefresh = () => {
+                        status.textContent = valid() ? "挿入先：" + dictionaryTarget.label : "ショット本文の挿入位置をクリックしてください";
+                        for (const el of list.querySelectorAll("button")) el.disabled = !valid();
+                    };
+                    const render = () => {
+                        list.replaceChildren();
+                        const q = search.value.trim().toLowerCase();
+                        for (const entry of entries.filter(e => (category.value === "すべて" || e.category === category.value) && Object.values(e).join(" ").toLowerCase().includes(q))) {
+                            const item = make("div", "", list);
+                            item.style.cssText = "padding:8px 10px 10px 10px;border:1px solid #555860;border-radius:8px;margin-bottom:6px;background:#000000;box-sizing:border-box;";
+                            const line = make("div", "", item);
+                            line.style.cssText = "display:flex;align-items:center;gap:6px;";
+                            const title = make("strong", entry.name_ja, line);
+                            title.style.cssText = "flex:1;color:#ffffff;overflow-wrap:anywhere;";
+                            const insert = button("挿入", line);
+                            insert.onmousedown = e => e.preventDefault();
+                            insert.onclick = () => {
+                                if (!valid()) { dictionaryRefresh(); return; }
+                                dictionaryTarget.insert(entry.prompt_ja);
+                                dictionaryRefresh();
+                            };
+                            make("div", entry.name_en, item).style.color = "#8bb4dc";
+                            make("div", entry.description, item).style.color = "#bfc7d1";
+                            make("div", entry.prompt_ja, item).style.cssText = "color:#9aa0a6;margin-top:4px;";
+                        }
+                        if (!list.childElementCount) list.textContent = "該当する用語がありません";
+                        dictionaryRefresh();
+                    };
+                    search.oninput = category.onchange = render;
+                    const canvasView = () => {
+                        const canvas = app.canvas;
+                        const ds = canvas?.ds;
+                        const rect = canvas?.canvas?.getBoundingClientRect();
+                        const scale = Number(ds?.scale);
+                        if (!rect || !Number.isFinite(scale) || scale <= 0 || !ds?.offset || !Number.isFinite(ds.offset[0]) || !Number.isFinite(ds.offset[1])) return null;
+                        return { x: rect.left, y: rect.top, scale, ox: ds.offset[0], oy: ds.offset[1], rect };
+                    };
+                    const toWorld = (x, y, v) => [(x-v.x)/v.scale-v.ox, (y-v.y)/v.scale-v.oy];
+                    const initial = canvasView();
+                    let world = initial ? toWorld(Math.max(initial.rect.left, initial.rect.right-410*initial.scale), initial.y+80*initial.scale, initial) : [20,80];
+                    let frame = null;
+                    let lastTransform = "";
+                    const syncView = () => {
+                        const v = canvasView();
+                        if (!v || (app.canvas?.graph && node.graph && app.canvas.graph !== node.graph)) {
+                            panel.style.visibility = "hidden";
+                            return;
+                        }
+                        panel.style.visibility = "visible";
+                        const transform = `translate(${v.x+(world[0]+v.ox)*v.scale}px,${v.y+(world[1]+v.oy)*v.scale}px) scale(${v.scale})`;
+                        if (transform !== lastTransform) {
+                            panel.style.transform = transform;
+                            lastTransform = transform;
+                        }
+                    };
+                    const tick = () => {
+                        if (!panel.isConnected) return;
+                        syncView();
+                        frame = requestAnimationFrame(tick);
+                    };
+                    const store = () => {
+                        if (body.hidden) return;
+                        try { localStorage.setItem("h3-direction-dictionary-world-layout", JSON.stringify([...world,panel.offsetWidth,panel.offsetHeight])); } catch (_) {}
+                    };
+                    let fullHeight = "560px";
+                    minimize.onclick = () => {
+                        if (!body.hidden) { fullHeight = panel.style.height; body.hidden = true; body.style.display = "none"; panel.style.minHeight = "0"; panel.style.height = "38px"; panel.style.resize = "none"; }
+                        else { body.hidden = false; body.style.display = "flex"; panel.style.minHeight = "180px"; panel.style.height = fullHeight; panel.style.resize = "both"; }
+                    };
+                    header.onpointerdown = e => {
+                        if (e.button !== 0 || e.target.closest("button")) return;
+                        const v = canvasView();
+                        if (!v) return;
+                        e.preventDefault();
+                        const start = toWorld(e.clientX,e.clientY,v);
+                        const dx = start[0]-world[0], dy = start[1]-world[1];
+                        header.setPointerCapture(e.pointerId);
+                        header.onpointermove = ev => {
+                            const view = canvasView();
+                            if (!view) return;
+                            const pos = toWorld(ev.clientX,ev.clientY,view);
+                            world = [pos[0]-dx,pos[1]-dy];
+                            syncView();
+                        };
+                        header.onlostpointercapture = () => { header.onpointermove = null; store(); };
+                    };
+                    panel.addEventListener("pointerup", store);
+                    for (const type of ["keydown","keyup","pointerdown","mousedown","click","wheel"]) panel.addEventListener(type, e => e.stopPropagation());
+                    document.body.appendChild(panel);
+                    try {
+                        const r = JSON.parse(localStorage.getItem("h3-direction-dictionary-world-layout"));
+                        if (Array.isArray(r) && r.length === 4 && r.every(Number.isFinite)) {
+                            world = r.slice(0,2);
+                            panel.style.width = Math.max(240,r[2])+"px";
+                            panel.style.height = Math.max(180,r[3])+"px";
+                        }
+                    } catch (_) {}
+                    syncView();
+                    frame = requestAnimationFrame(tick);
+                    const observer = new ResizeObserver(() => { if (panel.isConnected) store(); });
+                    observer.observe(panel);
+                    dictionaryStop = () => {
+                        if (frame !== null) cancelAnimationFrame(frame);
+                        observer.disconnect();
+                    };
+                    dictionaryRefresh();
+                    api.fetchApi("/h3/direction_dictionary", {cache:"no-store"}).then(async res => {
+                        const data = await res.json();
+                        if (!res.ok || !Array.isArray(data)) throw new Error(data.error || "辞典の読み込みに失敗しました");
+                        if (dictionaryPanel !== panel) return;
+                        entries = data.filter(e => e && ["category","name_ja","name_en","description","prompt_ja"].every(k => typeof e[k] === "string" && e[k].trim()));
+                        for (const c of ["すべて", ...new Set(entries.map(e => e.category))]) make("option", c, category);
+                        render();
+                    }).catch(err => { if (dictionaryPanel === panel) list.textContent = "辞典読み込みエラー：" + err.message; });
+                };
+                modeBar.appendChild(dictionaryButton);
+
                 const tabBar = document.createElement("div");
                 tabBar.className = "h3-tab-bar";
 
@@ -2150,6 +2323,27 @@ app.registerExtension({
                         }
                         remember();
                     };
+                    const selectDictionaryTarget = () => {
+                        remember();
+                        const clip = prefix.match(/^c(\d+)_s(\d+)$/);
+                        dictionaryTarget = {
+                            editor,
+                            label: clip ? `クリップ${clip[1]} / ショット${clip[2]}` : `タイムライン / ショット${prefix.replace("shot", "")}`,
+                            insert: text => {
+                                if (composing || !editor.isConnected) return;
+                                const range = getRange();
+                                range.collapse(false);
+                                const chip = range.startContainer.parentElement?.closest("[data-h3-dialogue]");
+                                if (chip && editor.contains(chip)) { range.setStartAfter(chip); range.collapse(true); }
+                                const fragment = document.createDocumentFragment();
+                                fragment.append(document.createTextNode(text));
+                                replaceAtRange(range, fragment);
+                                sync();
+                            }
+                        };
+                        dictionaryRefresh();
+                    };
+                    for (const type of ["focus", "click", "keyup", "mouseup", "input"]) editor.addEventListener(type, selectDictionaryTarget);
                     editor.addEventListener("input", sync);
                     for (const type of ["click", "keyup", "focusout", "mouseup"]) editor.addEventListener(type, remember);
                     editor.addEventListener("keydown", event => event.stopPropagation());
@@ -2588,6 +2782,8 @@ app.registerExtension({
                 };
 
                 const renderTabContent = () => {
+                    dictionaryTarget = null;
+                    dictionaryRefresh();
                     contentArea.replaceChildren();
 
                     if (activeTab === "cast") {
@@ -4953,6 +5149,8 @@ app.registerExtension({
 
                 const originalOnRemoved = node.onRemoved;
                 node.onRemoved = function (...args) {
+                    closeDictionary();
+                    dictionaryTarget = null;
                     h3Disposed = true;
                     document.removeEventListener("h3_seeds_updated", onH3SeedsUpdated);
                     if (h3SeedRefreshFrame !== null) cancelAnimationFrame(h3SeedRefreshFrame);
