@@ -1,0 +1,1359 @@
+[
+  {
+    "category": "ショットサイズ",
+    "name_ja": "エクストリームロングショット",
+    "name_en": "Extreme Long Shot",
+    "description": "広大な風景と小さな人物を映す",
+    "prompt_ja": "広大な風景の中に人物を小さく映す。",
+    "prompt_en": "Frame the subject as a small figure in a vast landscape."
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "ロングショット",
+    "name_en": "Long Shot",
+    "description": "人物全身と周囲を映す",
+    "prompt_ja": "人物の全身と周囲の風景を映す。",
+    "prompt_en": "Frame the full body and surrounding scenery."
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "フルショット",
+    "name_en": "Full Shot",
+    "description": "頭から足先まで映す",
+    "prompt_ja": "人物の頭から足先まで画面に収める。",
+    "prompt_en": "Frame the subject from head to toe."
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "ミディアムロングショット",
+    "name_en": "Medium Long Shot",
+    "description": "膝付近から上を映す",
+    "prompt_ja": "膝付近から上を映す。",
+    "prompt_en": "Frame the subject from around the knees up."
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "ミディアムショット",
+    "name_en": "Medium Shot",
+    "description": "腰から上を映す",
+    "prompt_ja": "腰から上をミディアムショットで映す。",
+    "prompt_en": "Frame the subject from the waist up."
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "ミディアムクローズアップ",
+    "name_en": "Medium Close-Up",
+    "description": "胸から上を映す",
+    "prompt_ja": "胸から上を大きく映す。",
+    "prompt_en": "Frame the subject from the chest up."
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "クローズアップ",
+    "name_en": "Close-Up",
+    "description": "顔などを大きく映す",
+    "prompt_ja": "顔をクローズアップで映す。",
+    "prompt_en": "Show the face in close-up."
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "エクストリームクローズアップ",
+    "name_en": "Extreme Close-Up",
+    "description": "目や口など細部を映す",
+    "prompt_ja": "目元を画面いっぱいに映す。",
+    "prompt_en": "Fill the frame with the eyes."
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "ワイドショット",
+    "name_en": "Wide Shot",
+    "description": "広い範囲を映す",
+    "prompt_ja": "人物と周囲の空間を広く画面に収める。"
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "アメリカンショット",
+    "name_en": "American Shot",
+    "description": "太もも付近から上",
+    "prompt_ja": "太もも付近から頭までを映す。"
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "バストショット",
+    "name_en": "Bust Shot",
+    "description": "胸から上",
+    "prompt_ja": "胸から上を映し、表情と肩の動きを捉える。"
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "ヘッドショット",
+    "name_en": "Head Shot",
+    "description": "頭部中心",
+    "prompt_ja": "頭部を中心に画面を構成する。"
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "チョーカーショット",
+    "name_en": "Choker Shot",
+    "description": "眉から口付近の極端な寄り",
+    "prompt_ja": "眉から口付近までを画面いっぱいに映す。"
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "ディテールショット",
+    "name_en": "Detail Shot",
+    "description": "細部を強調",
+    "prompt_ja": "対象の細部を大きく映す。"
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "手元アップ",
+    "name_en": "Hand Close-Up",
+    "description": "手の動作を強調",
+    "prompt_ja": "手元をアップで映し、指の動きを捉える。"
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "足元アップ",
+    "name_en": "Feet Close-Up",
+    "description": "足の動作を強調",
+    "prompt_ja": "足元をアップで映し、踏み込みを捉える。"
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "目元アップ",
+    "name_en": "Eye Close-Up",
+    "description": "視線を強調",
+    "prompt_ja": "目元を画面いっぱいに映す。"
+  },
+  {
+    "category": "ショットサイズ",
+    "name_ja": "口元アップ",
+    "name_en": "Mouth Close-Up",
+    "description": "口元の変化を強調",
+    "prompt_ja": "口元をアップで映す。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "アイレベル",
+    "name_en": "Eye Level",
+    "description": "目の高さから撮影",
+    "prompt_ja": "人物の目の高さから撮影する。",
+    "prompt_en": "Shoot at the subject's eye level."
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "ローアングル",
+    "name_en": "Low Angle",
+    "description": "下から見上げる",
+    "prompt_ja": "低い位置から人物を見上げる。",
+    "prompt_en": "Shoot upward from a low angle."
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "ハイアングル",
+    "name_en": "High Angle",
+    "description": "上から見下ろす",
+    "prompt_ja": "高い位置から人物を見下ろす。",
+    "prompt_en": "Shoot downward from a high angle."
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "真俯瞰",
+    "name_en": "Overhead Shot",
+    "description": "真上から撮影",
+    "prompt_ja": "真上から場面を見下ろす。",
+    "prompt_en": "Look straight down from overhead."
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "ダッチアングル",
+    "name_en": "Dutch Angle",
+    "description": "水平線を傾ける",
+    "prompt_ja": "画面を斜めに傾けて不安定さを強調する。",
+    "prompt_en": "Tilt the frame to emphasize unease."
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "地面すれすれ",
+    "name_en": "Ground-Level Shot",
+    "description": "地面近くから撮影",
+    "prompt_ja": "地面すれすれの高さから撮影する。",
+    "prompt_en": "Shoot from just above ground level."
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "正面アングル",
+    "name_en": "Frontal Angle",
+    "description": "正面から撮影",
+    "prompt_ja": "被写体を正面から映す。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "背面アングル",
+    "name_en": "Rear Angle",
+    "description": "背後から撮影",
+    "prompt_ja": "被写体の背後から映す。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "側面アングル",
+    "name_en": "Profile Angle",
+    "description": "真横から撮影",
+    "prompt_ja": "被写体を真横から映す。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "斜め前アングル",
+    "name_en": "Three-Quarter Front",
+    "description": "斜め前から撮影",
+    "prompt_ja": "被写体を斜め前から映す。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "斜め後ろアングル",
+    "name_en": "Three-Quarter Rear",
+    "description": "斜め後ろから撮影",
+    "prompt_ja": "被写体を斜め後ろから映す。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "バードアイビュー",
+    "name_en": "Bird’s-Eye View",
+    "description": "高所から広く見下ろす",
+    "prompt_ja": "高い位置から広い範囲を見下ろす。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "ワームアイビュー",
+    "name_en": "Worm’s-Eye View",
+    "description": "極端に低い視点",
+    "prompt_ja": "地面付近から被写体を大きく見上げる。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "真下からのアングル",
+    "name_en": "Nadir Shot",
+    "description": "垂直に見上げる",
+    "prompt_ja": "被写体の真下から垂直に見上げる。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "軽い俯角",
+    "name_en": "Slight High Angle",
+    "description": "わずかに見下ろす",
+    "prompt_ja": "目線より少し高い位置から見下ろす。"
+  },
+  {
+    "category": "カメラアングル",
+    "name_ja": "軽い仰角",
+    "name_en": "Slight Low Angle",
+    "description": "わずかに見上げる",
+    "prompt_ja": "目線より少し低い位置から見上げる。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ドリーイン",
+    "name_en": "Dolly In",
+    "description": "カメラ自体が接近する",
+    "prompt_ja": "カメラがゆっくりと被写体に接近する。",
+    "prompt_en": "The camera slowly dollies in toward the subject."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ドリーアウト",
+    "name_en": "Dolly Out",
+    "description": "カメラ自体が離れる",
+    "prompt_ja": "カメラがゆっくりと被写体から離れる。",
+    "prompt_en": "The camera slowly dollies away from the subject."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ズームイン",
+    "name_en": "Zoom In",
+    "description": "画角を狭めて拡大する",
+    "prompt_ja": "被写体へゆっくりズームインする。",
+    "prompt_en": "Slowly zoom in on the subject."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ズームアウト",
+    "name_en": "Zoom Out",
+    "description": "画角を広げる",
+    "prompt_ja": "ゆっくりズームアウトして周囲を見せる。",
+    "prompt_en": "Slowly zoom out to reveal the surroundings."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "クラッシュズーム",
+    "name_en": "Crash Zoom",
+    "description": "急激なズーム",
+    "prompt_ja": "驚きの瞬間に顔へ急激にズームインする。",
+    "prompt_en": "Crash zoom into the face at the moment of surprise."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "パン",
+    "name_en": "Pan",
+    "description": "カメラを水平に回転",
+    "prompt_ja": "カメラを水平方向にゆっくり振る。",
+    "prompt_en": "Slowly pan the camera horizontally."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "チルトアップ",
+    "name_en": "Tilt Up",
+    "description": "カメラを上へ振る",
+    "prompt_ja": "カメラを下から上へ振る。",
+    "prompt_en": "Tilt the camera upward."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "チルトダウン",
+    "name_en": "Tilt Down",
+    "description": "カメラを下へ振る",
+    "prompt_ja": "カメラを上から下へ振る。",
+    "prompt_en": "Tilt the camera downward."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "側面追従",
+    "name_en": "Side Tracking Shot",
+    "description": "被写体と並走",
+    "prompt_ja": "カメラが被写体の側面を並走するように追従する。",
+    "prompt_en": "Track alongside the moving subject."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "後方追従",
+    "name_en": "Follow Shot",
+    "description": "背後から追う",
+    "prompt_ja": "カメラが人物の背後から追従する。",
+    "prompt_en": "Follow the subject from behind."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "前方追従",
+    "name_en": "Leading Shot",
+    "description": "前方から後退しながら撮影",
+    "prompt_ja": "人物の前方でカメラが後退しながら追従する。",
+    "prompt_en": "Track backward in front of the subject."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "オービット",
+    "name_en": "Orbit Shot",
+    "description": "被写体の周囲を回る",
+    "prompt_ja": "カメラが被写体の周囲を弧を描いて移動する。",
+    "prompt_en": "Move the camera in an arc around the subject."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "固定カメラ",
+    "name_en": "Static Shot",
+    "description": "カメラを動かさない",
+    "prompt_ja": "カメラを固定し人物の動きだけを映す。",
+    "prompt_en": "Keep the camera static while the subject moves."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ウィップパン",
+    "name_en": "Whip Pan",
+    "description": "高速の水平振り",
+    "prompt_ja": "カメラを素早く横に振り、動きのブラーを生じさせる。",
+    "prompt_en": "Whip pan horizontally with motion blur."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ドリーズーム",
+    "name_en": "Dolly Zoom",
+    "description": "移動と逆方向のズームを組み合わせる",
+    "prompt_ja": "人物の画面上の大きさを保ちながら背景の遠近感を変化させる。",
+    "prompt_en": "Dolly and zoom in opposite directions to keep subject size constant while perspective shifts."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "クレーンアップ",
+    "name_en": "Crane Up",
+    "description": "カメラ位置を上昇させる",
+    "prompt_ja": "カメラが滑らかに上昇する。",
+    "prompt_en": "Raise the camera smoothly."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "手持ち風",
+    "name_en": "Handheld Shot",
+    "description": "細かな揺れを加える",
+    "prompt_ja": "手持ち撮影風の細かな揺れを加える。",
+    "prompt_en": "Add subtle handheld camera movement."
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "パン左",
+    "name_en": "Pan Left",
+    "description": "左へ水平回転",
+    "prompt_ja": "カメラの位置を固定し、左へ水平に振る。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "パン右",
+    "name_en": "Pan Right",
+    "description": "右へ水平回転",
+    "prompt_ja": "カメラの位置を固定し、右へ水平に振る。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "トラック左",
+    "name_en": "Truck Left",
+    "description": "左へ平行移動",
+    "prompt_ja": "カメラ自体が左へ平行移動する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "トラック右",
+    "name_en": "Truck Right",
+    "description": "右へ平行移動",
+    "prompt_ja": "カメラ自体が右へ平行移動する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ペデスタルアップ",
+    "name_en": "Pedestal Up",
+    "description": "高さを上げる",
+    "prompt_ja": "カメラの向きを保ったまま垂直に上昇する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ペデスタルダウン",
+    "name_en": "Pedestal Down",
+    "description": "高さを下げる",
+    "prompt_ja": "カメラの向きを保ったまま垂直に下降する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "クレーンダウン",
+    "name_en": "Crane Down",
+    "description": "弧を描いて下降",
+    "prompt_ja": "カメラが大きな弧を描きながら下降する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "プッシュイン",
+    "name_en": "Push In",
+    "description": "被写体へ寄る",
+    "prompt_ja": "カメラが被写体へ徐々に接近する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "プルバック",
+    "name_en": "Pull Back",
+    "description": "被写体から引く",
+    "prompt_ja": "カメラが後退して周囲の状況を明らかにする。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "アークショット",
+    "name_en": "Arc Shot",
+    "description": "弧状に移動",
+    "prompt_ja": "被写体を中心にカメラが弧を描いて移動する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "360度オービット",
+    "name_en": "360-degree Orbit",
+    "description": "一周する",
+    "prompt_ja": "カメラが被写体の周囲を一周する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "半周オービット",
+    "name_en": "Half Orbit",
+    "description": "半周する",
+    "prompt_ja": "カメラが被写体の周囲を半周する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "並走から追い越し",
+    "name_en": "Overtaking Tracking",
+    "description": "被写体を追い越す",
+    "prompt_ja": "並走するカメラが徐々に被写体を追い越す。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "追従から固定",
+    "name_en": "Tracking to Static",
+    "description": "追従後に停止",
+    "prompt_ja": "被写体を追従した後、カメラが停止する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ステディカム風",
+    "name_en": "Steadicam Shot",
+    "description": "滑らかな移動",
+    "prompt_ja": "揺れを抑えた滑らかな移動で被写体を追う。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "ドローン風",
+    "name_en": "Aerial Tracking",
+    "description": "空中移動",
+    "prompt_ja": "空中を滑るように移動し、広い範囲を映す。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "フライスルー",
+    "name_en": "Fly Through",
+    "description": "空間を通り抜ける",
+    "prompt_ja": "カメラが空間を滑らかに通り抜ける。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "カメラロール",
+    "name_en": "Camera Roll",
+    "description": "光軸周りに回転",
+    "prompt_ja": "カメラが光軸を中心に回転する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "スナップパン",
+    "name_en": "Snap Pan",
+    "description": "素早い方向転換",
+    "prompt_ja": "カメラが素早く別の被写体へ向きを変える。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "スローズームイン",
+    "name_en": "Slow Zoom In",
+    "description": "ゆっくり拡大",
+    "prompt_ja": "カメラ位置を保ち、画角を徐々に狭める。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "スローズームアウト",
+    "name_en": "Slow Zoom Out",
+    "description": "ゆっくり縮小",
+    "prompt_ja": "カメラ位置を保ち、画角を徐々に広げる。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "クラッシュズームアウト",
+    "name_en": "Crash Zoom Out",
+    "description": "急激に引く",
+    "prompt_ja": "画角を急激に広げて周囲を見せる。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "カメラシェイク",
+    "name_en": "Camera Shake",
+    "description": "衝撃による揺れ",
+    "prompt_ja": "衝撃の瞬間にカメラが短く揺れる。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "微細な揺れ",
+    "name_en": "Subtle Camera Shake",
+    "description": "小さな揺れ",
+    "prompt_ja": "カメラにごく小さな自然な揺れを加える。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "パララックス移動",
+    "name_en": "Parallax Move",
+    "description": "奥行きによる視差",
+    "prompt_ja": "前景と背景に異なる移動速度が生じるよう横移動する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "リビール移動",
+    "name_en": "Reveal Move",
+    "description": "遮蔽物の奥を見せる",
+    "prompt_ja": "カメラが遮蔽物の横から移動して被写体を明らかにする。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "低空追従",
+    "name_en": "Low Tracking Shot",
+    "description": "低い位置で追う",
+    "prompt_ja": "地面近くを移動しながら被写体を追従する。"
+  },
+  {
+    "category": "カメラワーク",
+    "name_ja": "上空追従",
+    "name_en": "Overhead Tracking",
+    "description": "上から追う",
+    "prompt_ja": "被写体の上方から移動に合わせて追従する。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "肩越し",
+    "name_en": "Over-the-Shoulder Shot",
+    "description": "肩越しに相手を映す",
+    "prompt_ja": "手前の人物の肩越しに相手を映す。",
+    "prompt_en": "Frame the other character over the foreground character's shoulder."
+  },
+  {
+    "category": "構図",
+    "name_ja": "主観ショット",
+    "name_en": "POV Shot",
+    "description": "人物の視点",
+    "prompt_ja": "人物の視点から見える光景を映す。",
+    "prompt_en": "Show the scene from the character's point of view."
+  },
+  {
+    "category": "構図",
+    "name_ja": "ツーショット",
+    "name_en": "Two Shot",
+    "description": "二人を同じ画面に収める",
+    "prompt_ja": "二人を同じ画面内に収める。",
+    "prompt_en": "Frame both characters together."
+  },
+  {
+    "category": "構図",
+    "name_ja": "三分割構図",
+    "name_en": "Rule of Thirds",
+    "description": "三分割線を利用",
+    "prompt_ja": "人物を画面の三分割線付近に配置する。",
+    "prompt_en": "Place the subject near a rule-of-thirds line."
+  },
+  {
+    "category": "構図",
+    "name_ja": "シルエット",
+    "name_en": "Silhouette",
+    "description": "逆光で輪郭を強調",
+    "prompt_ja": "逆光で人物のシルエットを強調する。",
+    "prompt_en": "Emphasize the character's silhouette with backlighting."
+  },
+  {
+    "category": "構図",
+    "name_ja": "中央構図",
+    "name_en": "Centered Composition",
+    "description": "中央に配置",
+    "prompt_ja": "被写体を画面中央に配置する。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "対称構図",
+    "name_en": "Symmetrical Composition",
+    "description": "左右対称",
+    "prompt_ja": "左右の要素を対称に配置する。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "非対称構図",
+    "name_en": "Asymmetrical Composition",
+    "description": "非対称な配置",
+    "prompt_ja": "左右の要素を非対称に配置する。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "対角線構図",
+    "name_en": "Diagonal Composition",
+    "description": "斜線で動きを作る",
+    "prompt_ja": "画面の対角線に沿って主要な要素を配置する。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "三角構図",
+    "name_en": "Triangular Composition",
+    "description": "三角形の配置",
+    "prompt_ja": "主要な要素を三角形状に配置する。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "S字構図",
+    "name_en": "S-Curve Composition",
+    "description": "曲線で視線を誘導",
+    "prompt_ja": "S字状の線に沿って視線を奥へ導く。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "消失点構図",
+    "name_en": "Vanishing Point",
+    "description": "奥行きの収束",
+    "prompt_ja": "背景の線が奥の消失点へ収束する構図にする。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "額縁構図",
+    "name_en": "Frame Within a Frame",
+    "description": "枠で囲む",
+    "prompt_ja": "手前の窓や開口部で被写体を囲む。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "前景構図",
+    "name_en": "Foreground Framing",
+    "description": "前景で奥行きを作る",
+    "prompt_ja": "手前に物体を置き、奥の被写体を映す。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "ネガティブスペース",
+    "name_en": "Negative Space",
+    "description": "余白を活用",
+    "prompt_ja": "被写体の周囲に広い余白を設ける。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "リードルーム",
+    "name_en": "Lead Room",
+    "description": "進行方向に余白",
+    "prompt_ja": "被写体の進行方向に広い空間を残す。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "ルックルーム",
+    "name_en": "Look Room",
+    "description": "視線方向に余白",
+    "prompt_ja": "人物の視線の先に余白を設ける。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "ヘッドルーム",
+    "name_en": "Headroom",
+    "description": "頭上の余白",
+    "prompt_ja": "人物の頭上に適度な余白を残す。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "ワンショット",
+    "name_en": "Single Shot",
+    "description": "一人を映す",
+    "prompt_ja": "一人の人物を中心に構図を組む。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "スリーショット",
+    "name_en": "Three Shot",
+    "description": "三人を映す",
+    "prompt_ja": "三人を同じ画面に収める。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "グループショット",
+    "name_en": "Group Shot",
+    "description": "集団を映す",
+    "prompt_ja": "複数の人物を一つの画面に収める。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "奥行き配置",
+    "name_en": "Depth Staging",
+    "description": "前中後景に配置",
+    "prompt_ja": "人物や物体を前景、中景、後景に分けて配置する。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "対面構図",
+    "name_en": "Face-to-Face Composition",
+    "description": "向かい合う配置",
+    "prompt_ja": "二人を向かい合わせに配置する。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "背中合わせ構図",
+    "name_en": "Back-to-Back Composition",
+    "description": "背中合わせの配置",
+    "prompt_ja": "二人を背中合わせに配置する。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "反射構図",
+    "name_en": "Reflection Composition",
+    "description": "反射を利用",
+    "prompt_ja": "鏡や水面の反射を通して被写体を映す。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "遮蔽構図",
+    "name_en": "Obstructed Framing",
+    "description": "一部を隠す",
+    "prompt_ja": "手前の物体で被写体の一部を隠す。"
+  },
+  {
+    "category": "構図",
+    "name_ja": "画面分割",
+    "name_en": "Split Screen",
+    "description": "複数視点を同時表示",
+    "prompt_ja": "画面を分割して異なる視点を同時に映す。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "浅い被写界深度",
+    "name_en": "Shallow Depth of Field",
+    "description": "背景をぼかす",
+    "prompt_ja": "人物にピントを合わせ背景をぼかす。",
+    "prompt_en": "Keep the subject sharp and blur the background."
+  },
+  {
+    "category": "ピント",
+    "name_ja": "深い被写界深度",
+    "name_en": "Deep Focus",
+    "description": "前景から背景まで鮮明",
+    "prompt_ja": "前景から背景まで鮮明に映す。",
+    "prompt_en": "Keep foreground and background in sharp focus."
+  },
+  {
+    "category": "ピント",
+    "name_ja": "ラックフォーカス",
+    "name_en": "Rack Focus",
+    "description": "ピントを別の対象へ移す",
+    "prompt_ja": "手前から奥の対象へ滑らかにピントを移す。",
+    "prompt_en": "Shift focus smoothly from foreground to background."
+  },
+  {
+    "category": "ピント",
+    "name_ja": "前景フォーカス",
+    "name_en": "Foreground Focus",
+    "description": "手前に合焦",
+    "prompt_ja": "手前の対象にピントを合わせ、奥をぼかす。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "背景フォーカス",
+    "name_en": "Background Focus",
+    "description": "奥に合焦",
+    "prompt_ja": "奥の対象にピントを合わせ、手前をぼかす。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "選択的フォーカス",
+    "name_en": "Selective Focus",
+    "description": "一部だけ鮮明",
+    "prompt_ja": "注目させたい対象だけにピントを合わせる。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "ソフトフォーカス",
+    "name_en": "Soft Focus",
+    "description": "柔らかな描写",
+    "prompt_ja": "輪郭を柔らかくにじませる。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "フォーカスイン",
+    "name_en": "Focus In",
+    "description": "ぼけから鮮明へ",
+    "prompt_ja": "ぼけた画面から徐々にピントを合わせる。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "フォーカスアウト",
+    "name_en": "Focus Out",
+    "description": "鮮明からぼけへ",
+    "prompt_ja": "徐々にピントを外して画面をぼかす。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "フォーカス追従",
+    "name_en": "Follow Focus",
+    "description": "動く対象に合焦",
+    "prompt_ja": "移動する被写体にピントを合わせ続ける。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "スプリットディオプター風",
+    "name_en": "Split Diopter",
+    "description": "前後を同時に鮮明に",
+    "prompt_ja": "手前と奥の対象を同時に鮮明に映し、中間をぼかす。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "ボケ強調",
+    "name_en": "Bokeh",
+    "description": "背景のぼけを強調",
+    "prompt_ja": "背景の光を柔らかなボケとして描写する。"
+  },
+  {
+    "category": "ピント",
+    "name_ja": "ティルトシフト風",
+    "name_en": "Tilt-Shift Focus",
+    "description": "帯状の合焦",
+    "prompt_ja": "画面の一部の帯状領域だけを鮮明に映す。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "スローモーション",
+    "name_en": "Slow Motion",
+    "description": "動きを遅く見せる",
+    "prompt_ja": "動作の瞬間をスローモーションで描く。",
+    "prompt_en": "Show the action in slow motion."
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "フリーズフレーム",
+    "name_en": "Freeze Frame",
+    "description": "映像を静止させる",
+    "prompt_ja": "決定的な瞬間に映像を短く静止させる。",
+    "prompt_en": "Briefly freeze the image at the decisive moment."
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "スピードランプ",
+    "name_en": "Speed Ramp",
+    "description": "速度を途中で変化させる",
+    "prompt_ja": "動作の途中で速度を滑らかに変化させる。",
+    "prompt_en": "Smoothly vary the playback speed during the action."
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "早回し",
+    "name_en": "Fast Motion",
+    "description": "動きを速く見せる",
+    "prompt_ja": "動作を通常より速い速度で描写する。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "タイムラプス",
+    "name_en": "Time Lapse",
+    "description": "長時間の変化を圧縮",
+    "prompt_ja": "長時間の風景の変化を短時間に圧縮して映す。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "ハイパーラプス",
+    "name_en": "Hyperlapse",
+    "description": "移動しながら時間圧縮",
+    "prompt_ja": "カメラが移動しながら時間経過を早回しで映す。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "逆再生",
+    "name_en": "Reverse Motion",
+    "description": "時間を逆向きにする",
+    "prompt_ja": "動作を逆再生のように描写する。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "バレットタイム",
+    "name_en": "Bullet Time",
+    "description": "時間を遅くし視点移動",
+    "prompt_ja": "動作が極端に遅くなる中、カメラが被写体の周囲を移動する。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "時間停止",
+    "name_en": "Time Stop",
+    "description": "周囲の動きを停止",
+    "prompt_ja": "周囲の動きを停止させ、指定された被写体だけが動く。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "瞬間スロー",
+    "name_en": "Brief Slow Motion",
+    "description": "短い区間だけ減速",
+    "prompt_ja": "動作の決定的な瞬間だけスローモーションにする。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "加速",
+    "name_en": "Speed Up",
+    "description": "徐々に速度を上げる",
+    "prompt_ja": "映像の動作速度を徐々に上げる。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "減速",
+    "name_en": "Slow Down",
+    "description": "徐々に速度を下げる",
+    "prompt_ja": "映像の動作速度を徐々に下げる。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "時間省略",
+    "name_en": "Time Ellipsis",
+    "description": "途中の時間を省く",
+    "prompt_ja": "途中の経過を省略して後の時点へ移る。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "反復",
+    "name_en": "Repetition",
+    "description": "同じ瞬間を繰り返す",
+    "prompt_ja": "同じ動作の瞬間を繰り返して映す。"
+  },
+  {
+    "category": "時間演出",
+    "name_ja": "実時間",
+    "name_en": "Real Time",
+    "description": "自然な速度",
+    "prompt_ja": "動作を実時間に近い自然な速度で映す。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "逆光",
+    "name_en": "Backlight",
+    "description": "背後から光を当てる",
+    "prompt_ja": "人物の背後から光を当て輪郭を際立たせる。",
+    "prompt_en": "Backlight the subject to emphasize the outline."
+  },
+  {
+    "category": "照明",
+    "name_ja": "リムライト",
+    "name_en": "Rim Light",
+    "description": "輪郭に光を当てる",
+    "prompt_ja": "人物の輪郭に細い光を加える。",
+    "prompt_en": "Add a narrow rim of light around the subject."
+  },
+  {
+    "category": "照明",
+    "name_ja": "木漏れ日",
+    "name_en": "Dappled Light",
+    "description": "葉の間から差す光",
+    "prompt_ja": "木漏れ日が人物と地面に揺れる。",
+    "prompt_en": "Dappled sunlight shifts across the character and ground."
+  },
+  {
+    "category": "照明",
+    "name_ja": "順光",
+    "name_en": "Front Lighting",
+    "description": "正面からの光",
+    "prompt_ja": "被写体の正面から光を当てる。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "側光",
+    "name_en": "Side Lighting",
+    "description": "横からの光",
+    "prompt_ja": "被写体の側面から光を当てる。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "斜光",
+    "name_en": "Three-Quarter Lighting",
+    "description": "斜めからの光",
+    "prompt_ja": "被写体の斜め前から光を当てる。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "トップライト",
+    "name_en": "Top Lighting",
+    "description": "真上からの光",
+    "prompt_ja": "被写体の上方から光を当てる。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "アンダーライト",
+    "name_en": "Underlighting",
+    "description": "下からの光",
+    "prompt_ja": "被写体の下方から光を当てる。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "キーライト",
+    "name_en": "Key Light",
+    "description": "主光源",
+    "prompt_ja": "主光源で被写体の明暗を作る。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "フィルライト",
+    "name_en": "Fill Light",
+    "description": "影を補う光",
+    "prompt_ja": "補助光で主光源による影を和らげる。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "三点照明",
+    "name_en": "Three-Point Lighting",
+    "description": "主光・補助光・背面光",
+    "prompt_ja": "主光、補助光、背面光で被写体を照らす。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "ハイキー",
+    "name_en": "High-Key Lighting",
+    "description": "明るく影が少ない",
+    "prompt_ja": "全体を明るく照らし、明暗差を抑える。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "ローキー",
+    "name_en": "Low-Key Lighting",
+    "description": "暗部と強い明暗差",
+    "prompt_ja": "暗部を多く残し、明暗差を強調する。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "ハードライト",
+    "name_en": "Hard Light",
+    "description": "硬い影",
+    "prompt_ja": "強い直射光で輪郭の明確な影を作る。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "ソフトライト",
+    "name_en": "Soft Light",
+    "description": "柔らかな影",
+    "prompt_ja": "拡散した光で柔らかな影を作る。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "スポットライト",
+    "name_en": "Spotlight",
+    "description": "局所的な光",
+    "prompt_ja": "被写体の周囲を暗くし、局所的に光を当てる。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "環境光",
+    "name_en": "Ambient Light",
+    "description": "周囲からの光",
+    "prompt_ja": "周囲から回り込む自然な光で全体を照らす。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "反射光",
+    "name_en": "Bounce Light",
+    "description": "反射した光",
+    "prompt_ja": "周囲の面から反射した柔らかな光を当てる。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "ゴールデンアワー",
+    "name_en": "Golden Hour",
+    "description": "夕朝の暖色光",
+    "prompt_ja": "低い太陽から暖かな金色の光が差し込む。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "ブルーアワー",
+    "name_en": "Blue Hour",
+    "description": "薄明の青い光",
+    "prompt_ja": "薄明の青みがかった柔らかな光で照らす。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "月明かり",
+    "name_en": "Moonlight",
+    "description": "夜の淡い光",
+    "prompt_ja": "月明かりの淡い冷色光で照らす。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "炎の揺らぎ",
+    "name_en": "Flickering Firelight",
+    "description": "炎による明滅",
+    "prompt_ja": "炎の揺らぎに合わせて暖色の光と影が変化する。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "光芒",
+    "name_en": "Volumetric Light",
+    "description": "空気中に見える光の筋",
+    "prompt_ja": "空気中に光の筋が見えるように描写する。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "レンブラント照明",
+    "name_en": "Rembrandt Lighting",
+    "description": "頬に三角形の光",
+    "prompt_ja": "斜め上から照らし、影側の頬に小さな三角形の光を作る。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "スプリット照明",
+    "name_en": "Split Lighting",
+    "description": "顔の半分を照らす",
+    "prompt_ja": "顔の片側を照らし、反対側を影にする。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "色付き照明",
+    "name_en": "Colored Lighting",
+    "description": "色のある光",
+    "prompt_ja": "色付きの光で被写体と背景を照らす。"
+  },
+  {
+    "category": "照明",
+    "name_ja": "実景光源",
+    "name_en": "Practical Lighting",
+    "description": "画面内の光源",
+    "prompt_ja": "画面内のランプなどから自然に光が広がる。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "マッチカット",
+    "name_en": "Match Cut",
+    "description": "似た形や動きをつなぐ",
+    "prompt_ja": "似た形状や動きを合わせて次のショットへ切り替える。",
+    "prompt_en": "Cut to the next shot using a matching shape or movement."
+  },
+  {
+    "category": "編集",
+    "name_ja": "リアクションカット",
+    "name_en": "Reaction Cut",
+    "description": "反応する人物へ切り替える",
+    "prompt_ja": "出来事を見た人物の反応へカットする。",
+    "prompt_en": "Cut to the character's reaction."
+  },
+  {
+    "category": "編集",
+    "name_ja": "インサートショット",
+    "name_en": "Insert Shot",
+    "description": "重要な細部を挿入",
+    "prompt_ja": "重要な小物のクローズアップを短く挿入する。",
+    "prompt_en": "Briefly insert a close-up of the important object."
+  },
+  {
+    "category": "編集",
+    "name_ja": "ハードカット",
+    "name_en": "Hard Cut",
+    "description": "瞬時に切り替える",
+    "prompt_ja": "映像を瞬時に次のショットへ切り替える。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "ジャンプカット",
+    "name_en": "Jump Cut",
+    "description": "連続動作の途中を省略",
+    "prompt_ja": "同じ構図の動作途中を省略して切り替える。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "カットアウェイ",
+    "name_en": "Cutaway",
+    "description": "関連する別対象へ切り替え",
+    "prompt_ja": "主動作から関連する別の対象へ一時的に切り替える。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "ショット・リバースショット",
+    "name_en": "Shot Reverse Shot",
+    "description": "対面人物を交互に映す",
+    "prompt_ja": "向かい合う人物を交互に映す。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "クロスカッティング",
+    "name_en": "Cross Cutting",
+    "description": "別場所の出来事を交互に映す",
+    "prompt_ja": "異なる場所で進む出来事を交互に映す。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "モンタージュ",
+    "name_en": "Montage",
+    "description": "複数の短い映像を連結",
+    "prompt_ja": "複数の短いショットを連ねて経過を表現する。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "スマッシュカット",
+    "name_en": "Smash Cut",
+    "description": "対照的な場面へ急転",
+    "prompt_ja": "対照的な場面へ唐突に切り替える。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "アクションつなぎ",
+    "name_en": "Cut on Action",
+    "description": "動作途中で切り替え",
+    "prompt_ja": "動作の途中で視点を切り替え、同じ動作を継続する。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "視線つなぎ",
+    "name_en": "Eyeline Match",
+    "description": "視線の先を映す",
+    "prompt_ja": "人物の視線を映した後、その視線の先へ切り替える。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "グラフィックマッチ",
+    "name_en": "Graphic Match",
+    "description": "似た形でつなぐ",
+    "prompt_ja": "形や配置が似た別の映像へ切り替える。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "ディゾルブ",
+    "name_en": "Dissolve",
+    "description": "重なりながら切り替え",
+    "prompt_ja": "前の映像が薄れながら次の映像が重なって現れる。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "フェードイン",
+    "name_en": "Fade In",
+    "description": "暗転から現れる",
+    "prompt_ja": "黒い画面から徐々に映像が現れる。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "フェードアウト",
+    "name_en": "Fade Out",
+    "description": "徐々に暗転",
+    "prompt_ja": "映像が徐々に黒い画面へ変化する。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "ホワイトアウト",
+    "name_en": "Fade to White",
+    "description": "白へ移行",
+    "prompt_ja": "画面が徐々に白くなる。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "ワイプ",
+    "name_en": "Wipe",
+    "description": "境界が移動して切り替え",
+    "prompt_ja": "移動する境界線に沿って次の映像へ切り替える。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "アイリスイン",
+    "name_en": "Iris In",
+    "description": "円形に開く",
+    "prompt_ja": "円形の開口部が広がり映像が現れる。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "アイリスアウト",
+    "name_en": "Iris Out",
+    "description": "円形に閉じる",
+    "prompt_ja": "円形の開口部が縮まり映像が消える。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "Jカット",
+    "name_en": "J Cut",
+    "description": "次の音が先に入る",
+    "prompt_ja": "次の場面の音が映像の切り替えより先に聞こえる。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "Lカット",
+    "name_en": "L Cut",
+    "description": "前の音が残る",
+    "prompt_ja": "映像が切り替わった後も前の場面の音が短く残る。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "エスタブリッシングショット",
+    "name_en": "Establishing Shot",
+    "description": "場所を示す導入",
+    "prompt_ja": "場面の冒頭で場所と周囲の状況を広く映す。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "リエスタブリッシングショット",
+    "name_en": "Re-establishing Shot",
+    "description": "位置関係を再提示",
+    "prompt_ja": "寄りの映像の後に広い構図へ戻り、位置関係を示す。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "ロングテイク",
+    "name_en": "Long Take",
+    "description": "切らずに長く映す",
+    "prompt_ja": "途中でカットを入れずに一連の動作を映し続ける。"
+  },
+  {
+    "category": "編集",
+    "name_ja": "隠しカット",
+    "name_en": "Hidden Cut",
+    "description": "遮蔽物で切り替えを隠す",
+    "prompt_ja": "遮蔽物が画面を覆う瞬間に次の映像へ切り替える。"
+  }
+]
