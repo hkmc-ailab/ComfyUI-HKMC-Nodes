@@ -121,6 +121,19 @@ async def h3_change_presets(request):
         return web.json_response({"error": str(exc)}, status=400)
 
 
+@PromptServer.instance.routes.get("/h3/direction_dictionary")
+async def h3_direction_dictionary(request):
+    try:
+        path = os.path.join(os.path.dirname(__file__), "presets", "direction_dictionary.json")
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, list):
+            raise ValueError("辞典の形式が不正です")
+        return web.json_response(data, headers={"Cache-Control": "no-store"})
+    except (OSError, ValueError) as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+
 def get_refmod_files():
     models_dir = folder_paths.models_dir
     refmod_dir = os.path.join(models_dir, "refmods")
