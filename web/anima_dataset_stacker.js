@@ -15,7 +15,7 @@ function makeElement(type, text) {
     return element;
 }
 
-function renderTagOptions(panel, tags, disabled, commit) {
+function renderTagOptions(panel, tags, disabled, commit, onAppendQuality) {
     panel.replaceChildren();
     if (!tags.length) {
         panel.textContent = "選択できるプリセットタグがありません。";
@@ -59,12 +59,38 @@ function renderTagOptions(panel, tags, disabled, commit) {
         const list = makeElement("div");
         list.hidden = true;
         const toggles = items.map(item => {
-            const row = makeElement("label");
-            row.style.cssText = "display:flex; align-items:baseline; gap:4px; margin:2px 0 0 12px; overflow-wrap:anywhere;";
+            const row = makeElement("div");
+            row.style.cssText = "display:flex; align-items:center; gap:5px; margin:3px 0 0 12px;";
+
+            const addBtn = makeElement("button", "+");
+            addBtn.title = "クオリティタグの末尾に挿入";
+            addBtn.setAttribute("aria-label", `${item.text} をクオリティタグの末尾に挿入`);
+            addBtn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;flex:0 0 18px;width:18px;height:18px;padding:0;background:#1d2229;border:1px solid #3a506b;border-radius:4px;color:#8bb4dc;font-family:Arial,sans-serif;font-size:12px;font-weight:700;line-height:1;cursor:pointer;";
+            addBtn.onmouseenter = () => { addBtn.style.background = "#263547"; addBtn.style.borderColor = "#6a9ac5"; addBtn.style.color = "#fff"; };
+            addBtn.onmouseleave = () => { addBtn.style.background = "#1d2229"; addBtn.style.borderColor = "#3a506b"; addBtn.style.color = "#8bb4dc"; };
+            addBtn.onclick = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                onAppendQuality?.(item.text);
+                addBtn.textContent = "✓";
+                addBtn.style.color = "#7ce09b";
+                addBtn.style.borderColor = "#3c7a52";
+                setTimeout(() => {
+                    addBtn.textContent = "+";
+                    addBtn.style.color = "#8bb4dc";
+                    addBtn.style.borderColor = "#3a506b";
+                }, 600);
+            };
+
+            const labelWrap = makeElement("label");
+            labelWrap.style.cssText = "display:flex; align-items:baseline; gap:4px; flex:1; min-width:0; overflow-wrap:anywhere; cursor:pointer;";
             const toggle = makeElement("input");
             toggle.type = "checkbox";
+            toggle.style.margin = "0";
             toggle.onchange = () => change([item], toggle.checked);
-            row.append(toggle, makeElement("span", item.text));
+            labelWrap.append(toggle, makeElement("span", item.text));
+
+            row.append(addBtn, labelWrap);
             list.append(row);
             return toggle;
         });
@@ -178,6 +204,7 @@ app.registerExtension({
 
                 const shotTabs = ["full", "upper", "face"];
                 const presetWidget = this.widgets.find(w => w.name === "character_preset");
+                const qualityWidget = this.widgets.find(w => w.name === "クオリティタグ、トリガーワード、ライティング等を入力");
                 const selWidget = this.widgets.find(w => w.name === "selection_json");
                 const isRecord = value => value && typeof value === "object" && !Array.isArray(value);
                 const readSelection = () => {
@@ -209,6 +236,20 @@ app.registerExtension({
                     selWidget.computeSize = () => [0, -4];
                     selWidget.draw = () => {};
                 }
+
+                const appendToQualityTag = (tagText) => {
+                    if (!qualityWidget || !tagText) return;
+                    const cleanTag = String(tagText).trim().replace(/^[,\s]+|[,\s]+$/g, "");
+                    if (!cleanTag) return;
+                    const current = String(qualityWidget.value ?? "").trim().replace(/[,\s]+$/g, "");
+                    const nextValue = current ? `${current}, ${cleanTag}` : cleanTag;
+                    const oldValue = qualityWidget.value;
+                    qualityWidget.value = nextValue;
+                    if (qualityWidget.inputEl) qualityWidget.inputEl.value = nextValue;
+                    this.onWidgetChanged?.(qualityWidget.name, nextValue, oldValue, qualityWidget);
+                    qualityWidget.callback?.(nextValue);
+                    this.setDirtyCanvas?.(true, true);
+                };
 
                 const syncToWidget = () => {
                     if (selWidget) {
@@ -475,7 +516,7 @@ app.registerExtension({
                             if (keys.length) state.disabled_tags = { ...state.disabled_tags, [preset]: keys };
                             else delete state.disabled_tags[preset];
                             syncToWidget();
-                        });
+                        }, appendToQualityTag);
                     } catch (error) {
                         if (!isCurrent()) return;
                         const retry = makeElement("button", "再読み込み");
