@@ -61,7 +61,7 @@ async def h3_node_background_image(request):
     return web.FileResponse(path, headers={"Cache-Control": "no-cache"})
 
 
-_H3_PRESET_FILES = {"models": "llm_models.json", "retention": "retention_presets.json"}
+_H3_PRESET_FILES = {"models": "llm_models.json", "retention": "retention_presets.json", "effects": "effect_presets.json"}
 
 def _h3_preset_path(kind):
     return os.path.join(os.path.dirname(__file__), "presets", _H3_PRESET_FILES[kind])
@@ -454,6 +454,63 @@ _H3_INLINE_INSTRUCTION = (
 )
 
 
+_H3_SAVED_EFFECT = re.compile(r"\[H3E1:([A-Za-z0-9_-]+)\]")
+_H3_INLINE_EFFECT = re.compile(r"H3INLINEEFFECT[1-9][0-9]*END")
+_H3_WRAPPED_INLINE_EFFECT = re.compile(
+    rf"[<＜]\s*({_H3_INLINE_EFFECT.pattern})\s*[>＞]"
+)
+_H3_INLINE_EFFECT_INSTRUCTION = (
+    "\nKeep every H3INLINEEFFECT numbered marker verbatim at its original position "
+    "relative to the translated actions. Leave each marker as plain text without angle "
+    "brackets or other wrapping. Never remove, translate, or alter an H3INLINEEFFECT marker."
+)
+
+
+def _h3_extract_inline_effects(action):
+    """Extract [H3E1:...] tokens into LLM-safe markers and English effect descriptions."""
+    effects = {}
+
+    def decode(match):
+        token = match[1]
+        try:
+            data = json.loads(base64.urlsafe_b64decode(token + "=" * (-len(token) % 4)))
+            prompt = str(data.get("prompt", "") or "").strip()
+            name = str(data.get("name", "") or "").strip()
+            no_bg = bool(data.get("no_bg", False))
+            if not prompt:
+                raise ValueError("invalid effect")
+        except (TypeError, ValueError, KeyError, AttributeError) as exc:
+            raise ValueError("保存されたエフェクトを読み込めません。ショット内のエフェクトを確認してください。") from exc
+        marker = f"H3INLINEEFFECT{len(effects) + 1}END"
+        effects[marker] = (name, prompt, no_bg)
+        return f" {marker} "
+
+    cleaned = _H3_SAVED_EFFECT.sub(decode, str(action or ""))
+    return re.sub(r"[ \t]{2,}", " ", cleaned).strip(), effects
+
+
+def _h3_render_inline_effects(action, effects):
+    if not effects:
+        return action
+    action = _H3_WRAPPED_INLINE_EFFECT.sub(r"\1", action)
+    for marker, (name, prompt, no_bg) in effects.items():
+        if no_bg:
+            label = f"Background Removal / Effect-Only Backdrop{f' - {name}' if name else ''}"
+            rendered = (
+                f"[Anime Visual Effect ({label}): {prompt}. "
+                "BACKGROUND REMOVAL: Completely remove all rooms, buildings, landscapes, sky, furniture, "
+                "and physical scenery; replace the entire background behind the character exclusively with "
+                "this stylized 2D anime visual effect on a clean abstract/solid anime backdrop]"
+            )
+        else:
+            rendered = f"[Anime Visual Effect{f' ({name})' if name else ''}: {prompt}]"
+        if marker in action:
+            action = action.replace(marker, rendered)
+        else:
+            action = action.rstrip() + f"\n{rendered}"
+    return action
+
+
 def _h3_default_voice_audio(inputs, slot):
     if inputs.get(f"char{slot}_enabled", slot == 1):
         source = inputs.get(f"char{slot}_audio", "")
@@ -545,6 +602,8 @@ def translate_clip_texts(clips_dict, kwargs):
     )
     if any(_H3_INLINE_DIALOGUE.search(text) for text in clips_dict.values()):
         prompt_text += _H3_INLINE_INSTRUCTION + "\n"
+    if any(_H3_INLINE_EFFECT.search(text) for text in clips_dict.values()):
+        prompt_text += _H3_INLINE_EFFECT_INSTRUCTION + "\n"
     prompt_text += "CRITICAL RULE 3: DO NOT translate, modify, or remove any tags enclosed in <...> (such as <Subject 1>, <Subject 2>, <Audio 1>, <Picture 1>, etc.). Keep their exact format intact.\n"
     prompt_text += "CRITICAL RULE 4: Treat '<Subject X>' as the defined subject (person, object, or place) (like a person's name, e.g. 'Alice' or 'John') in the grammatical structure. Ensure standard English sentence syntax (e.g. '<Subject 1> turns around and looks at <Subject 2>'). DO NOT omit subjects or convert sentences into awkward sentence fragments.\n"
     prompt_text += "CRITICAL RULE 5: Output the translated texts wrapped in XML tags exactly corresponding to the input. Do not add any other text outside the XML tags.\n"
@@ -581,7 +640,8 @@ def translate_clip_texts(clips_dict, kwargs):
         text = re.sub(r'^(Text|Clip\s*\d+|Translation):\s*', '', match.group(1).strip(), flags=re.IGNORECASE)
         text = _H3_CLIP_DIALOGUE_TAG.sub("", text).strip()
         if (text and _H3_CLIP_DIALOGUE_MARKER.findall(text) == list(blocks)
-                and _H3_INLINE_DIALOGUE.findall(text) == _H3_INLINE_DIALOGUE.findall(clips_dict[k])):
+                and _H3_INLINE_DIALOGUE.findall(text) == _H3_INLINE_DIALOGUE.findall(clips_dict[k])
+                and _H3_INLINE_EFFECT.findall(text) == _H3_INLINE_EFFECT.findall(clips_dict[k])):
             translations[k] = _H3_CLIP_DIALOGUE_MARKER.sub(lambda marker: blocks[marker.group()], text)
     return translations
 
@@ -622,6 +682,7 @@ def _h3_clip_shots(inputs, clip_number):
             continue
         time = normalize_time_expression(inputs.get(key + "time", ""))
         action, events = _h3_inline_shot(inputs, key.rstrip("_"))
+        action, effect_events = _h3_extract_inline_effects(action)
         action = _H3_CLIP_DIALOGUE_TAG.sub("", action).strip()
         speaker = inputs.get(key + "speaker", "None")
         dialogue = []
@@ -632,7 +693,7 @@ def _h3_clip_shots(inputs, clip_number):
                 line = re.sub(r"^\[Japanese\]\s*", "", line, flags=re.IGNORECASE).strip().strip('"').strip("'")
                 if line:
                     dialogue.append(f"{speaker}: <d>[Japanese] {line} </d>")
-        shots[shot_number] = (time, action, dialogue, events)
+        shots[shot_number] = (time, action, dialogue, events, effect_events)
     return shots
 
 
@@ -642,17 +703,17 @@ def _h3_shot_heading(number, start=""):
 
 
 def _h3_render_clip_shots(shots, translated_actions=None, *, mode, inputs, base_prompt=""):
-    all_silent = bool(shots) and all(not (dialogue or events) for _, _, dialogue, events in shots.values())
+    all_silent = bool(shots) and all(not (dialogue or events) for _, _, dialogue, events, _ in shots.values())
     definitions = None
     references = None
     subject_section = ""
     if shots and mode not in _H3_BASE_MODES:
         subject_section, references = _h3_clip_subject_definitions(inputs, base_prompt, shots)
-    elif any(events for _, _, _, events in shots.values()):
+    elif any(events for _, _, _, events, _ in shots.values()):
         definitions = _h3_base_subjects(inputs)
     translated_actions = translated_actions or {}
     body = []
-    for number, (slot, (time, action, dialogue, events)) in enumerate(shots.items(), 1):
+    for number, (slot, (time, action, dialogue, events, effect_events)) in enumerate(shots.items(), 1):
         start = time.partition("-")[0].strip()
         if number > 1 and mode in _H3_BASE_MODES:
             match = re.fullmatch(r"(\d+):(\d+(?:\.\d+)?)", start)
@@ -667,6 +728,8 @@ def _h3_render_clip_shots(shots, translated_actions=None, *, mode, inputs, base_
             translated = _h3_render_inline_dialogue(
                 translated, events, definitions=definitions, references=references,
             )
+        if effect_events:
+            translated = _h3_render_inline_effects(translated, effect_events)
         parts = [_h3_shot_heading(number, start), translated, *dialogue]
         if not (dialogue or events):
             if not all_silent:
@@ -901,7 +964,7 @@ def convert_named_subjects(text, names, *, ignore_case=False, slots=None):
     if not unique:
         return text
     alternatives = "|".join(re.escape(name) for name in sorted(unique, key=len, reverse=True))
-    pat = re.compile(r"\[H3D1:[A-Za-z0-9_-]+\]|<d>.*?</d>|<[^>]*>|(?<![A-Za-z0-9_])(?:" + alternatives + r")(?![A-Za-z0-9_])",
+    pat = re.compile(r"\[H3[DE]1:[A-Za-z0-9_-]+\]|<d>.*?</d>|<[^>]*>|(?<![A-Za-z0-9_])(?:" + alternatives + r")(?![A-Za-z0-9_])",
                      (re.IGNORECASE if ignore_case else 0) | re.DOTALL)
 
     def replace(match):
@@ -1142,7 +1205,7 @@ def _h3_clip_subject_definitions(inputs, base_prompt, shots):
             subject_text = base_prompt[header.end():shot.start() if shot else end].strip()
             break
 
-    events_by_shot = [events for _, _, _, events in shots.values()]
+    events_by_shot = [events for _, _, _, events, _ in shots.values()]
     selected_refs = _h3_voice_references(events_by_shot)
     fixed_refs = {}
     supplemental_lines = []
@@ -1197,6 +1260,7 @@ def build_and_generate_prompt(kwargs):
     shots = []
     shot_speech_lines = {}
     inline_shots = {}
+    inline_effects = {}
 
     shot_counter = 0
     for i in range(1, 5):
@@ -1208,6 +1272,9 @@ def build_and_generate_prompt(kwargs):
         norm_time = normalize_time_expression(raw_time)
 
         action, inline_dialogues = _h3_inline_shot(kwargs, f"shot{i}")
+        action, shot_effects = _h3_extract_inline_effects(action)
+        if shot_effects:
+            inline_effects[shot_counter] = shot_effects
         if inline_dialogues:
             inline_shots[shot_counter] = (action, inline_dialogues)
         dialogue_raw = kwargs.get(f"shot{i}_dialogue", "").strip()
@@ -1263,6 +1330,8 @@ def build_and_generate_prompt(kwargs):
     )
     if inline_shots:
         speech_guard += _H3_INLINE_INSTRUCTION
+    if inline_effects:
+        speech_guard += _H3_INLINE_EFFECT_INSTRUCTION
     if shot_speech_lines and all(lines == [_REF2VA_SILENT_SHOT] for lines in shot_speech_lines.values()):
         speech_guard += (
             " The video is entirely non-vocal. Keep the requested non-vocal "
@@ -1296,6 +1365,12 @@ def build_and_generate_prompt(kwargs):
 
     raw_rules = load_system_rules(is_auto=False)
 
+    has_no_bg_effect = any(no_bg for shot_eff in inline_effects.values() for _, _, no_bg in shot_eff.values())
+    no_bg_summary_rule = (
+        " Do NOT invent or describe any room, bedroom, beach, outdoor scenery, or physical location; "
+        "the background consists strictly of abstract 2D anime visual effects."
+        if has_no_bg_effect else ""
+    )
     summary_guard = (
         "\n[SUMMARY SOURCE PRIORITY - STRICT]: Use Overall Synopsis "
         "as the ONLY sources for summary events and environment. Subject Roles "
@@ -1305,6 +1380,7 @@ def build_and_generate_prompt(kwargs):
         "is brief, keep summary brief; do not fill gaps from shot descriptions. "
         "Keep names and <Subject N> references exactly as used in Overall Synopsis. "
         "Do not guess pronouns or introduce subject references absent from the synopsis."
+        + no_bg_summary_rule
     )
 
     shot_tag_guard = (
@@ -1707,6 +1783,11 @@ def build_and_generate_prompt(kwargs):
             if contains_japanese(quality_text) else quality_text
         )
         retention_lines.append("Global style and prohibitions (user-defined): " + global_constraint)
+    if has_no_bg_effect:
+        retention_lines.append(
+            "Global background rule (user-defined): Background removal active — completely omit all realistic scenery, "
+            "rooms, buildings, furniture, sky, and environmental objects; render only an abstract 2D anime effect-only backdrop behind the character."
+        )
 
     retention_body = "\n".join(retention_lines) if retention_lines else "N/A"
     retention_section = re.compile(
@@ -1813,6 +1894,8 @@ def build_and_generate_prompt(kwargs):
                 narration = _h3_render_inline_dialogue(narration, events, references=inline_references)
             elif _H3_INLINE_DIALOGUE.search(narration):
                 raise H3RefPromptValidationError(f"ショット{shot_num}に別ショットのセリフ位置が混入しました。")
+            if shot_num in inline_effects:
+                narration = _h3_render_inline_effects(narration, inline_effects[shot_num])
             parts.append("\n".join(part for part in [header, narration, *protected] if part) + "\n\n")
         return head + detail[:headers[0].start()] + "".join(parts).rstrip() + "\n\n"
 
@@ -1945,6 +2028,7 @@ def _h3_base_shot_data(kwargs):
         last_start = start
         last_end = end
         action, events = _h3_inline_shot(kwargs, f"shot{idx}")
+        action, effect_events = _h3_extract_inline_effects(action)
         dialogues = []
         raw_dialogue = "" if events else str(kwargs.get(f"shot{idx}_dialogue", "") or "").strip()
         speaker = str(kwargs.get(f"shot{idx}_speaker", "None") or "None")
@@ -1959,6 +2043,7 @@ def _h3_base_shot_data(kwargs):
         shots.append({"index": len(shots) + 1, "authoring_slot": idx,
                       "start": start, "end": end,
                       "action": action, "inline_dialogues": events,
+                      "inline_effects": effect_events,
                       "speaker": speaker if dialogues else None,
                       "dialogues": dialogues})
     return shots
@@ -2668,6 +2753,7 @@ def build_h3_base_prompt(kwargs):
                 base_subject_kwargs[f"subject_def_{idx}"] = ""
     definitions = _h3_base_subjects(base_subject_kwargs)
     has_inline_dialogue = any(shot["inline_dialogues"] for shot in shots)
+    has_inline_effect = any(shot["inline_effects"] for shot in shots)
     visible_characters = _h3_base_visible_characters(shots, definitions)
     summary = ""
     duration = shots[-1]["end"]
@@ -2717,6 +2803,8 @@ def build_h3_base_prompt(kwargs):
                     .replace("{{INPUT_JSON}}", input_data))
     if has_inline_dialogue:
         instructions += _H3_INLINE_INSTRUCTION
+    if has_inline_effect:
+        instructions += _H3_INLINE_EFFECT_INSTRUCTION
     gender_context = _h3_gender_context(kwargs)
     if gender_context:
         instructions += "\n\n" + gender_context
@@ -2751,7 +2839,7 @@ def build_h3_base_prompt(kwargs):
                                             mode, duration, len(shots), definitions,
                                             dialogue_expectations, [shot["start"] for shot in shots])
             
-            if has_inline_dialogue:
+            if has_inline_dialogue or has_inline_effect:
                 headers = list(re.finditer(r"(?im)^\[Shot (\d+)\](?:[ \t]+At[ \t]+[\d:.]+,)?[ \t]*", output))
                 sound_start = re.search(r"(?im)^overall_soundscape:", output).start()
                 pieces = [output[:headers[0].start()]]
@@ -2763,10 +2851,12 @@ def build_h3_base_prompt(kwargs):
                         action = _h3_recover_inline_translation(shots[index]["action"], action, kwargs)
                         action = _h3_base_resolve_subjects(action, definitions)
                         action = _h3_render_inline_dialogue(action, events, definitions=definitions)
-                    else:
+                    elif has_inline_dialogue:
                         action = _H3_INLINE_DIALOGUE.sub("", action).strip()
                         if not shots[index]["dialogues"]:
                             action += "\n" + _REF2VA_SILENT_SHOT
+                    if shots[index]["inline_effects"]:
+                        action = _h3_render_inline_effects(action, shots[index]["inline_effects"])
                     pieces.append(header[0].rstrip() + "\n" + action + "\n\n")
                 output = "".join(pieces) + output[sound_start:]
             if mode == "FL2VA":
@@ -4570,7 +4660,7 @@ async def handle_generate_prompt(request):
             if not shots and not manual:
                 continue
             clips[i] = (shots, manual)
-            for j, (_, action, _, _) in shots.items():
+            for j, (_, action, _, _, _) in shots.items():
                 if contains_japanese(action):
                     clips_to_translate[f"{i}_shot_{j}"] = action
             if contains_japanese(manual):
@@ -5070,7 +5160,7 @@ class H3PromptDirectorGUI:
                 if not kwargs.get(f"c{i}_enabled", False):
                     continue
                 shots = _h3_clip_shots(kwargs, i)
-                to_translate = {slot: action for slot, (_, action, _, events) in shots.items()
+                to_translate = {slot: action for slot, (_, action, _, events, _) in shots.items()
                                 if events and contains_japanese(action)}
                 actions = translate_clip_texts(to_translate, kwargs) if to_translate else {}
                 txt, all_silent, subject_section = _h3_render_clip_shots(
