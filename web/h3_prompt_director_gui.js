@@ -20,9 +20,33 @@ function h3DecodeDialogue(token) {
     return null;
 }
 
+const h3EffectPattern = () => /\[H3E1:[A-Za-z0-9_-]+\]/g;
+const h3InlineTokenPattern = () => /\[H3[DE]1:[A-Za-z0-9_-]+\]/g;
+
+function h3EncodeEffect(effect) {
+    const bytes = new TextEncoder().encode(JSON.stringify(effect));
+    const binary = Array.from(bytes, byte => String.fromCharCode(byte)).join("");
+    return "[H3E1:" + btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") + "]";
+}
+
+function h3DecodeEffect(token) {
+    try {
+        const binary = atob(token.slice(6, -1).replace(/-/g, "+").replace(/_/g, "/"));
+        const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, ch => ch.charCodeAt(0))));
+        if (data && typeof data.prompt === "string" && data.prompt.trim()) {
+            return {
+                name: String(data.name || "エフェクト").trim(),
+                prompt: data.prompt.trim(),
+                no_bg: data.no_bg === true
+            };
+        }
+    } catch (_) {}
+    return null;
+}
+
 function h3ProtectDialogue(value) {
     const tokens = [];
-    const text = value.replace(h3DialoguePattern(), token => `H3POSEDSPEECH${tokens.push(token)}END`);
+    const text = value.replace(h3InlineTokenPattern(), token => `H3POSEDSPEECH${tokens.push(token)}END`);
     return { text, tokens };
 }
 
@@ -74,10 +98,15 @@ function h3RestoreDialogue(text, tokens, originalProtected = "") {
 }
 
 function h3ReadableShot(value) {
-    return String(value || "").replace(h3DialoguePattern(), token => {
-        const dialogue = h3DecodeDialogue(token);
-        return dialogue ? `<Subject ${dialogue.speaker}>「${dialogue.text}」` : "";
-    });
+    return String(value || "")
+        .replace(h3DialoguePattern(), token => {
+            const dialogue = h3DecodeDialogue(token);
+            return dialogue ? `<Subject ${dialogue.speaker}>「${dialogue.text}」` : "";
+        })
+        .replace(h3EffectPattern(), token => {
+            const effect = h3DecodeEffect(token);
+            return effect ? `✨[${effect.no_bg ? "背景除去:" : ""}${effect.name}]` : "";
+        });
 }
 
 function h3ParseClipSettings(value) {
@@ -684,6 +713,27 @@ function installStudioStyles() {
             text-overflow: ellipsis;
             vertical-align: text-bottom;
             cursor: pointer;
+        }
+        .h3-inline-effect {
+            display: inline-block;
+            max-width: 95%;
+            padding: 1px 6px;
+            margin: 0 2px;
+            border: 1px solid #8a5ea8;
+            border-radius: 5px;
+            background: #3b244d;
+            color: #f6e8ff;
+            font: inherit;
+            line-height: 1.4;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            vertical-align: text-bottom;
+            cursor: pointer;
+        }
+        .h3-inline-effect:hover {
+            background: #4d2f66;
+            border-color: #b887d8;
         }
         .h3-dialogue-modal {
             width: min(420px, calc(100vw - 40px));
@@ -2199,6 +2249,259 @@ app.registerExtension({
                     (initial ? line : speaker).focus();
                 };
 
+                const H3_ANIME_EFFECT_PRESETS = [
+                    {
+                        category: "勢い・スピード線",
+                        name: "縦スピード線（勢い・感情爆発）",
+                        prompt: "intense vertical anime speed lines streaming across the background, high-energy dramatic motion streaks, bold 2D cel-shaded anime effect"
+                    },
+                    {
+                        category: "勢い・スピード線",
+                        name: "集中線（注目・インパクト）",
+                        prompt: "dramatic black and white manga-style radial focus lines converging toward the subject, sudden impact emphasis"
+                    },
+                    {
+                        category: "勢い・スピード線",
+                        name: "衝撃・驚愕の青白スピード線",
+                        prompt: "sharp pale-blue and white vertical shock speed lines rushing in the background, sudden startled anime reaction effect"
+                    },
+                    {
+                        category: "恋愛・キラキラ",
+                        name: "ふわふわピンクハート＆キラキラ",
+                        prompt: "soft glowing pink hearts floating and rising in the background with sparkling bokeh light particles, dreamy romantic shojo anime aura"
+                    },
+                    {
+                        category: "恋愛・キラキラ",
+                        name: "キラキラ輝きエフェクト",
+                        prompt: "shimmering golden and white four-point sparkles and soft lens glints floating around the character"
+                    },
+                    {
+                        category: "落ち込み・ギャグ",
+                        name: "ガーン縦線＆黒紫モヤモヤオーラ",
+                        prompt: "dark vertical gloom shadow lines over the face and forehead with rising wavy dark-purple miasma aura in a gloomy blue background"
+                    },
+                    {
+                        category: "落ち込み・ギャグ",
+                        name: "絶望の暗黒渦巻き背景",
+                        prompt: "swirling dark navy and black hypnotic despair vortex background, dizzy overwhelmed comical anime atmosphere"
+                    },
+                    {
+                        category: "落ち込み・ギャグ",
+                        name: "滝涙・ギャグ号泣",
+                        prompt: "comical gushing anime waterfall tears streaming from both eyes in exaggerated arcs"
+                    },
+                    {
+                        category: "落ち込み・ギャグ",
+                        name: "魂抜け（口から白い幽霊）",
+                        prompt: "a small translucent white comical ghost soul floating upward out of the character's open mouth"
+                    },
+                    {
+                        category: "怒り・衝撃・閃き",
+                        name: "怒りマーク＆炎オーラ",
+                        prompt: "popping anime anger vein mark on the forehead with blazing red-orange fiery aura rising behind the character"
+                    },
+                    {
+                        category: "怒り・衝撃・閃き",
+                        name: "閃き・ピコーン！",
+                        prompt: "bright yellow lightbulb flash and sharp star-shaped spark popping beside the head with cheerful chime visual effect"
+                    },
+                    {
+                        category: "怒り・衝撃・閃き",
+                        name: "ドンッ！衝撃フラッシュ・衝撃波",
+                        prompt: "explosive white impact flash frame with expanding circular shockwave ring and flying debris sparks"
+                    }
+                ];
+
+                const openEffectModal = (initial, onApply, onDelete) => {
+                    const modal = document.createElement("dialog");
+                    modal.className = "h3-dialogue-modal";
+                    modal.style.width = "min(480px, calc(100vw - 40px))";
+                    const form = document.createElement("form");
+                    const heading = document.createElement("h3");
+                    heading.textContent = initial ? "✨ エフェクトを編集" : "✨ エフェクトを挿入";
+                    form.appendChild(heading);
+
+                    const field = (label, el) => {
+                        const row = document.createElement("label");
+                        row.append(document.createTextNode(label), el);
+                        form.appendChild(row);
+                        return row;
+                    };
+
+                    const presetSelect = document.createElement("select");
+                    let customPresets = {};
+
+                    const rebuildOptions = (selectedValue = "") => {
+                        presetSelect.replaceChildren();
+                        presetSelect.add(new Option("── プリセットを選択（または下で自由入力） ──", ""));
+                        const groups = new Map();
+                        for (const item of H3_ANIME_EFFECT_PRESETS) {
+                            if (!groups.has(item.category)) {
+                                const og = document.createElement("optgroup");
+                                og.label = item.category;
+                                groups.set(item.category, og);
+                                presetSelect.appendChild(og);
+                            }
+                            const opt = new Option(item.name, `builtin:${item.name}`);
+                            groups.get(item.category).appendChild(opt);
+                        }
+                        const customNames = Object.keys(customPresets.styles || {}).sort();
+                        if (customNames.length) {
+                            const og = document.createElement("optgroup");
+                            og.label = "ユーザー登録エフェクト";
+                            for (const cname of customNames) {
+                                og.appendChild(new Option(`★ ${cname}`, `custom:${cname}`));
+                            }
+                            presetSelect.appendChild(og);
+                        }
+                        if (selectedValue) presetSelect.value = selectedValue;
+                    };
+                    rebuildOptions();
+                    field("エフェクトプリセット", presetSelect);
+
+                    const nameInput = document.createElement("input");
+                    nameInput.type = "text";
+                    nameInput.style.cssText = "padding:7px;border:1px solid #575c63;border-radius:5px;background:#30343a;color:inherit;font:inherit;";
+                    nameInput.placeholder = "例：縦スピード線（勢い）";
+                    nameInput.value = initial?.name || "";
+                    field("アイコン表示名", nameInput);
+
+                    const promptInput = document.createElement("textarea");
+                    promptInput.rows = 3;
+                    promptInput.required = true;
+                    promptInput.placeholder = "例：intense vertical anime speed lines streaming across the background";
+                    promptInput.value = initial?.prompt || "";
+                    field("エフェクト内容（英語または日本語で演出を記述）", promptInput);
+
+                    const noBgRow = document.createElement("label");
+                    noBgRow.style.cssText = "display:flex;flex-direction:row;align-items:center;gap:8px;padding:7px 9px;background:#282b31;border:1px solid #484d56;border-radius:6px;cursor:pointer;user-select:none;";
+                    const noBgCheck = document.createElement("input");
+                    noBgCheck.type = "checkbox";
+                    noBgCheck.checked = initial?.no_bg === true;
+                    noBgCheck.style.cssText = "margin:0;width:15px;height:15px;accent-color:#9b66c4;cursor:pointer;flex-shrink:0;";
+                    const noBgText = document.createElement("span");
+                    noBgText.textContent = "背景除去（部屋や風景を消して画面をエフェクトのみにする）";
+                    noBgText.style.cssText = "font-size:11px;font-weight:bold;color:#f2e6ff;";
+                    noBgRow.append(noBgCheck, noBgText);
+                    form.appendChild(noBgRow);
+
+                    const presetBar = document.createElement("div");
+                    presetBar.style.cssText = "display:flex;gap:6px;align-items:center;justify-content:flex-end;";
+                    const savePresetBtn = document.createElement("button");
+                    savePresetBtn.type = "button";
+                    savePresetBtn.textContent = "＋ プリセット登録";
+                    const delPresetBtn = document.createElement("button");
+                    delPresetBtn.type = "button";
+                    delPresetBtn.textContent = "登録削除";
+                    delPresetBtn.disabled = true;
+                    presetBar.append(savePresetBtn, delPresetBtn);
+                    form.appendChild(presetBar);
+
+                    presetSelect.onchange = () => {
+                        const val = presetSelect.value;
+                        delPresetBtn.disabled = !val.startsWith("custom:");
+                        if (val.startsWith("builtin:")) {
+                            const found = H3_ANIME_EFFECT_PRESETS.find(x => x.name === val.slice(8));
+                            if (found) {
+                                nameInput.value = found.name;
+                                promptInput.value = found.prompt;
+                            }
+                        } else if (val.startsWith("custom:")) {
+                            const cname = val.slice(7);
+                            const cprompt = customPresets.styles?.[cname];
+                            if (cprompt) {
+                                nameInput.value = cname;
+                                const hasNoBg = /^\[NO_BG\]\s*/.test(cprompt);
+                                noBgCheck.checked = hasNoBg;
+                                promptInput.value = cprompt.replace(/^\[NO_BG\]\s*/, "");
+                            }
+                        }
+                    };
+
+                    const loadCustomPresets = async (selectKey = "") => {
+                        try {
+                            const res = await api.fetchApi("/h3/presets/effects", { cache: "no-store" });
+                            if (res.ok) {
+                                customPresets = await res.json();
+                                rebuildOptions(selectKey);
+                                delPresetBtn.disabled = !presetSelect.value.startsWith("custom:");
+                            }
+                        } catch (_) {}
+                    };
+                    loadCustomPresets();
+
+                    savePresetBtn.onclick = async () => {
+                        const name = nameInput.value.trim();
+                        const rawPrompt = promptInput.value.trim();
+                        if (!name || !rawPrompt) {
+                            alert("アイコン表示名とエフェクト内容の両方を入力してください。");
+                            return;
+                        }
+                        const value = noBgCheck.checked ? `[NO_BG] ${rawPrompt}` : rawPrompt;
+                        const exists = Object.prototype.hasOwnProperty.call(customPresets.styles || {}, name);
+                        if (exists && !window.confirm(`「${name}」を上書き登録しますか？`)) return;
+                        const res = await api.fetchApi("/h3/presets/effects", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "save", provider: "styles", name, value, overwrite: exists })
+                        });
+                        if (res.ok) {
+                            customPresets = await res.json();
+                            rebuildOptions(`custom:${name}`);
+                            delPresetBtn.disabled = false;
+                        }
+                    };
+
+                    delPresetBtn.onclick = async () => {
+                        if (!presetSelect.value.startsWith("custom:")) return;
+                        const name = presetSelect.value.slice(7);
+                        if (!window.confirm(`登録プリセット「${name}」を削除しますか？`)) return;
+                        const res = await api.fetchApi("/h3/presets/effects", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ action: "delete", provider: "styles", name })
+                        });
+                        if (res.ok) {
+                            customPresets = await res.json();
+                            rebuildOptions("");
+                            delPresetBtn.disabled = true;
+                        }
+                    };
+
+                    const controls = document.createElement("div");
+                    controls.className = "h3-dialogue-controls";
+                    const button = (title, handler) => {
+                        const el = document.createElement("button");
+                        el.type = handler ? "button" : "submit";
+                        el.textContent = title;
+                        if (handler) el.onclick = handler;
+                        h3ColorActionButton(el);
+                        controls.appendChild(el);
+                        return el;
+                    };
+                    if (onDelete) button("削除", () => { modal.close(); onDelete(); });
+                    button("キャンセル", () => modal.close());
+                    button("適用");
+                    form.appendChild(controls);
+
+                    form.onsubmit = event => {
+                        event.preventDefault();
+                        const prompt = promptInput.value.trim();
+                        if (!prompt) return;
+                        const name = nameInput.value.trim() || "エフェクト";
+                        const no_bg = noBgCheck.checked === true;
+                        modal.close();
+                        onApply({ name, prompt, no_bg });
+                    };
+
+                    modal.addEventListener("close", () => modal.remove(), { once: true });
+                    modal.addEventListener("keydown", event => event.stopPropagation());
+                    modal.appendChild(form);
+                    document.body.appendChild(modal);
+                    modal.showModal();
+                    presetSelect.focus();
+                };
+
                 const createShotEditor = (prefix) => {
                     const actionWidget = wMap[`${prefix}_action`];
                     const legacy = wMap[`${prefix}_dialogue`];
@@ -2239,12 +2542,28 @@ app.registerExtension({
                         chip.title = dialogue.text;
                         return chip;
                     };
+                    const createEffectChip = (encoded) => {
+                        const effect = h3DecodeEffect(encoded);
+                        if (!effect) return document.createTextNode(encoded);
+                        const chip = document.createElement("button");
+                        chip.type = "button";
+                        chip.className = "h3-inline-effect";
+                        chip.contentEditable = "false";
+                        chip.dataset.h3Effect = encoded;
+                        const preview = Array.from(effect.name).slice(0, 16).join("");
+                        const bgBadge = effect.no_bg ? "🚫背景｜" : "";
+                        chip.textContent = `✨ ${bgBadge}${preview}${preview.length < effect.name.length ? "…" : ""}`;
+                        chip.title = `${effect.no_bg ? "[背景除去] " : ""}${effect.name}\n${effect.prompt}`;
+                        return chip;
+                    };
                     const asFragment = (value) => {
                         const fragment = document.createDocumentFragment();
                         let start = 0;
-                        for (const match of String(value).matchAll(h3DialoguePattern())) {
-                            fragment.append(document.createTextNode(value.slice(start, match.index)), createChip(match[0]));
-                            start = match.index + match[0].length;
+                        for (const match of String(value).matchAll(h3InlineTokenPattern())) {
+                            const token = match[0];
+                            const chip = token.startsWith("[H3E1:") ? createEffectChip(token) : createChip(token);
+                            fragment.append(document.createTextNode(value.slice(start, match.index)), chip);
+                            start = match.index + token.length;
                         }
                         fragment.append(document.createTextNode(value.slice(start)));
                         return fragment;
@@ -2253,8 +2572,9 @@ app.registerExtension({
                         const box = document.createElement("div");
                         box.style.cssText = "position:fixed;left:-100000px;white-space:pre-wrap;pointer-events:none;";
                         box.append(node);
-                        for (const chip of box.querySelectorAll("[data-h3-dialogue]")) {
-                            chip.replaceWith(document.createTextNode(readable ? chip.textContent : chip.dataset.h3Dialogue));
+                        for (const chip of box.querySelectorAll("[data-h3-dialogue], [data-h3-effect]")) {
+                            const raw = chip.dataset.h3Dialogue || chip.dataset.h3Effect;
+                            chip.replaceWith(document.createTextNode(readable ? chip.textContent : raw));
                         }
                         document.body.appendChild(box);
                         const value = box.innerText;
@@ -2333,7 +2653,7 @@ app.registerExtension({
                                 if (composing || !editor.isConnected) return;
                                 const range = getRange();
                                 range.collapse(false);
-                                const chip = range.startContainer.parentElement?.closest("[data-h3-dialogue]");
+                                const chip = range.startContainer.parentElement?.closest("[data-h3-dialogue], [data-h3-effect]");
                                 if (chip && editor.contains(chip)) { range.setStartAfter(chip); range.collapse(true); }
                                 const fragment = document.createDocumentFragment();
                                 fragment.append(document.createTextNode(text));
@@ -2350,6 +2670,21 @@ app.registerExtension({
                     editor.addEventListener("compositionstart", () => { composing = true; });
                     editor.addEventListener("compositionend", () => { composing = false; sync(); });
                     editor.addEventListener("click", event => {
+                        const effectChip = event.target.closest("[data-h3-effect]");
+                        if (effectChip) {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            const edit = document.createRange();
+                            edit.selectNode(effectChip);
+                            openEffectModal(h3DecodeEffect(effectChip.dataset.h3Effect), effect => {
+                                replaceAtRange(edit, asFragment(h3EncodeEffect(effect)));
+                                sync();
+                            }, () => {
+                                replaceAtRange(edit, document.createDocumentFragment());
+                                sync();
+                            });
+                            return;
+                        }
                         const chip = event.target.closest("[data-h3-dialogue]");
                         if (!chip) return;
                         event.preventDefault();
@@ -2419,6 +2754,14 @@ app.registerExtension({
                     }
                     toolButton("セリフ", "カーソル位置にセリフを挿入", range => {
                         openDialogueModal(null, dialogue => { insertDialogue(range, dialogue); sync(); });
+                    });
+                    toolButton("✨ エフェクト", "カーソル位置にアニメエフェクトを挿入", range => {
+                        openEffectModal(null, effect => {
+                            const fragment = document.createDocumentFragment();
+                            fragment.appendChild(createEffectChip(h3EncodeEffect(effect)));
+                            replaceAtRange(range, fragment);
+                            sync();
+                        });
                     });
                     const convert = toolButton("コード変換", "定義した名前をSubjectタグに変換", async () => {
                         const source = value();
