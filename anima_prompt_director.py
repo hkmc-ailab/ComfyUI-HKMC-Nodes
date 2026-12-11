@@ -184,6 +184,20 @@ class AnimaPromptDirector:
                 "scene_translation_source": ("STRING", {"default": ""}),
                 "scene_translation_text": ("STRING", {"default": ""}),
                 "manual_prompt_override": ("BOOLEAN", {"default": False}),
+                "person_mode": (["1人用", "2人用"], {"default": "1人用"}),
+                "duo_count_tag": (["2girls", "1girl, 1boy", "2boys", "2girls, multiple girls", "1girl, 1boy, multiple people", "2boys, multiple boys"], {"default": "2girls"}),
+                "character_preset_a": (char_list, {"default": "None"}),
+                "character_preset_b": (char_list, {"default": "None"}),
+                "pos_a": (["左 (Left)", "右 (Right)", "上 (Top)", "下 (Bottom)", "手前・左 (Foreground Left)", "手前・右 (Foreground Right)", "奥・左 (Background Left)", "奥・右 (Background Right)"], {"default": "左 (Left)"}),
+                "pos_b": (["左 (Left)", "右 (Right)", "上 (Top)", "下 (Bottom)", "手前・左 (Foreground Left)", "手前・右 (Foreground Right)", "奥・左 (Background Left)", "奥・右 (Background Right)"], {"default": "右 (Right)"}),
+                "shot_choice_a": (["指定なし", "全身", "膝上", "腰上", "上半身", "胸上", "顔"], {"default": "指定なし"}),
+                "shot_choice_b": (["指定なし", "全身", "膝上", "腰上", "上半身", "胸上", "顔"], {"default": "指定なし"}),
+                "action_a": ("STRING", {"multiline": True, "default": ""}),
+                "action_b": ("STRING", {"multiline": True, "default": ""}),
+                "common_tags": ("STRING", {"multiline": True, "default": ""}),
+                "override_target": (["キャラA", "キャラB", "両方"], {"default": "キャラB"}),
+                "duo_translation_source": ("STRING", {"default": ""}),
+                "duo_translation_json": ("STRING", {"default": "{}"}),
             },
             "optional": {
                 "expression_override": ("STRING", {"forceInput": True, "default": ""}),
@@ -192,7 +206,7 @@ class AnimaPromptDirector:
 
     RETURN_TYPES = ("MODEL", "CLIP", "CONDITIONING", "CONDITIONING")
     RETURN_NAMES = ("MODEL", "CLIP", "positive", "negative")
-    OUTPUT_NODE = True
+    OUTPUT_NODE = False
     FUNCTION = "direct_and_encode"
     CATEGORY = "Anima"
 
@@ -319,15 +333,28 @@ class AnimaPromptDirector:
     def character_tag_key(index, text):
         return f"{index}:{text}"
 
+    DUO_POSITIONS = {
+        "左 (Left)": ("on the left", "positioned on the left side of the frame"),
+        "右 (Right)": ("on the right", "positioned on the right side of the frame"),
+        "上 (Top)": ("at the top, upper frame", "positioned in the upper part of the frame"),
+        "下 (Bottom)": ("at the bottom, lower frame", "positioned in the lower part of the frame"),
+        "手前・左 (Foreground Left)": ("in the foreground on the left, closer to camera", "in the foreground on the left side, closer to the viewer"),
+        "手前・右 (Foreground Right)": ("in the foreground on the right, closer to camera", "in the foreground on the right side, closer to the viewer"),
+        "奥・左 (Background Left)": ("in the background on the left, further away", "in the background on the left side, further from the viewer"),
+        "奥・右 (Background Right)": ("in the background on the right, further away", "in the background on the right side, further from the viewer"),
+    }
+
     @staticmethod
-    def disabled_character_keys(preset, selection_json):
+    def disabled_character_keys(preset, selection_json, bucket="presets"):
         if not preset or preset == "None" or not selection_json:
             return set()
         try:
             data = json.loads(selection_json)
             if not isinstance(data, dict) or data.get("version") != 1:
                 raise ValueError("キャラクタータグ選択のバージョンが不正です")
-            presets = data.get("presets")
+            presets = data.get(bucket)
+            if presets is None and bucket != "presets":
+                return set()
             if not isinstance(presets, dict):
                 raise ValueError("キャラクタータグ選択の保存形式が不正です")
             values = presets.get(preset, [])
@@ -337,8 +364,8 @@ class AnimaPromptDirector:
         except (ValueError, TypeError) as exc:
             raise ValueError(f"キャラクタータグ選択データを確認してください: {exc}") from exc
 
-    def select_character_tags(self, records, preset, selection_json):
-        disabled = self.disabled_character_keys(preset, selection_json)
+    def select_character_tags(self, records, preset, selection_json, bucket="presets"):
+        disabled = self.disabled_character_keys(preset, selection_json, bucket=bucket)
         selected = []
         seen = set()
         for index, record in enumerate(records):
@@ -420,7 +447,7 @@ class AnimaPromptDirector:
 
         return filtered
 
-    def call_llm(self, provider, api_key, model_name, user_text, convert_all=False, creative_mode="オフ"):
+    def call_llm(self, provider, api_key, model_name, user_text, convert_all=False, creative_mode="オフ", json_mode=False):
         if provider == "None (Raw Tag)" or not user_text.strip():
             return user_text
 
@@ -479,10 +506,12 @@ class AnimaPromptDirector:
                     raise ValueError("GeminiのAPIキーが設定されていません。")
                 target_model = (model_name or "").strip().removeprefix("models/") or "gemini-3.8-flash"
                 try:
+                    cfg = types.GenerateContentConfig(response_mime_type="application/json") if json_mode else None
                     with genai.Client(api_key=key, http_options=types.HttpOptions(timeout=180000)) as client:
                         result = client.models.generate_content(
                             model=target_model,
                             contents=f"{instruction}\n\nUser Input: {source}",
+                            config=cfg,
                         )
                     output = (result.text or "").strip()
                     if not output:
@@ -502,6 +531,8 @@ class AnimaPromptDirector:
                         {"role": "user", "content": source},
                     ],
                 }
+                if json_mode:
+                    params["response_format"] = {"type": "json_object"}
                 if not re.match(r"^(?:o[1-9](?:-|$)|gpt-[56](?:\.|-|$))", target_model, re.I):
                     params["temperature"] = 0.2 if attempt > 1 else (0.7 if creative_mode != "オフ" else 0.3)
                 try:
@@ -524,14 +555,17 @@ class AnimaPromptDirector:
                     "think": False,
                     "stream": False,
                     "keep_alive": "10m",
-                    "options": {"temperature": 0.15 if attempt > 1 else 0.3, "num_predict": 1600},
+                    "options": {"temperature": 0.15 if attempt > 1 else 0.3, "num_predict": 2048},
                 }
-                print(f"[AnimaPromptDirector] Ollama /api/chat request: model={target_model}, attempt={attempt}, think=false")
+                if json_mode:
+                    payload["format"] = "json"
+                print(f"[AnimaPromptDirector] Ollama /api/chat request: model={target_model}, attempt={attempt}, think=false, json_mode={json_mode}")
                 response = requests.post("http://localhost:11434/api/chat", json=payload, timeout=180)
                 response.raise_for_status()
                 data = response.json()
                 message = data.get("message") or {}
-                return (message.get("content") or "").strip()
+                content = (message.get("content") or "").strip()
+                return re.sub(r"<think>[\s\S]*?</think>", "", content, flags=re.I).strip()
             raise ValueError(f"サポートされていないLLMプロバイダー: {provider}")
 
         needs_translation = bool(re.search(r"[\u3040-\u30ff\u3400-\u9fff]", user_text))
@@ -558,6 +592,79 @@ class AnimaPromptDirector:
             if attempt == 1:
                 print("[AnimaPromptDirector] LLM returned an empty or untranslated response; retrying with strict English instructions.")
         raise ValueError("LLMの応答が空、または日本語が未変換でした。モデルの英語変換結果を確認してください。")
+
+    def translate_duo_scene_and_actions(self, provider, api_key, model_name, pos_a, pos_b, action_a, action_b, scene_text, creative_mode="オフ"):
+        if provider == "None (Raw Tag)":
+            return {"action_a": action_a, "action_b": action_b, "scene": scene_text}
+        if not (action_a.strip() or action_b.strip() or scene_text.strip()):
+            return {"action_a": "", "action_b": "", "scene": ""}
+
+        if creative_mode == "リッチ (小物・情景追加)":
+            creative_rule = (
+                "For 'scene', actively enhance the environment with fitting thematic props, lighting, "
+                "and atmospheric background elements without altering either character's outfit or body."
+            )
+        elif creative_mode == "控えめ (光・空気感)":
+            creative_rule = (
+                "For 'scene', subtly enhance the atmosphere with cinematic lighting, time of day, and light effects "
+                "without adding large physical objects."
+            )
+        else:
+            creative_rule = (
+                "Translate strictly and faithfully without inventing unmentioned props, locations, or actions."
+            )
+
+        sys_prompt = (
+            "You are an expert anime prompt engineer for two-character illustrations.\n"
+            "Translate the Japanese descriptions for Character A's action, Character B's action, and the shared Situation/Background into English Danbooru-style tags and concise descriptive phrases.\n"
+            f"{creative_rule}\n"
+            "CRITICAL RULES:\n"
+            "1. Keep Character A and Character B strictly separated! Do NOT merge their actions.\n"
+            f"2. Spatial layout context: Character A is {pos_a}; Character B is {pos_b}. Reflect directional gaze/interaction accurately (e.g., 'looking at the other girl', 'facing right/left') if described.\n"
+            "3. If an input field is empty, return an empty string for that key.\n"
+            "4. Output ONLY a valid JSON object with exact keys: \"action_a\", \"action_b\", \"scene\". No markdown fences, no commentary, all values strictly in English."
+        )
+        user_payload = json.dumps({
+            "pos_a": pos_a,
+            "pos_b": pos_b,
+            "action_a": action_a,
+            "action_b": action_b,
+            "scene": scene_text,
+        }, ensure_ascii=False)
+
+        raw = self.call_llm(
+            provider, api_key, model_name,
+            f"{sys_prompt}\n\nInput JSON:\n{user_payload}",
+            convert_all=False, creative_mode="オフ", json_mode=True
+        )
+        cleaned = re.sub(r"<think>[\s\S]*?</think>", "", raw.strip(), flags=re.I).strip()
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.I).strip()
+        parsed = None
+        try:
+            parsed = json.loads(cleaned)
+        except Exception:
+            m = re.search(r"\{[\s\S]*\}", cleaned)
+            if m:
+                try:
+                    parsed = json.loads(m.group(0))
+                except Exception:
+                    parsed = None
+        if not isinstance(parsed, dict):
+            extracted = {}
+            for k in ("action_a", "action_b", "scene"):
+                km = re.search(rf'"{k}"\s*:\s*"((?:[^"\\]|\\.)*)"', cleaned)
+                if km:
+                    extracted[k] = bytes(km.group(1), "utf-8").decode("unicode_escape", errors="ignore")
+            if extracted:
+                parsed = extracted
+            else:
+                print(f"[AnimaPromptDirector] Unparseable duo translation response: {cleaned[:500]}")
+                raise ValueError("2人用シーンのLLM翻訳結果からJSONを読み取れませんでした。")
+        return {
+            "action_a": str(parsed.get("action_a", "") or "").strip(" ,"),
+            "action_b": str(parsed.get("action_b", "") or "").strip(" ,"),
+            "scene": str(parsed.get("scene", "") or "").strip(" ,"),
+        }
 
     def unload_ollama(self, model_name):
         try:
@@ -587,11 +694,16 @@ class AnimaPromptDirector:
                           part_head, part_upper, part_waist, part_lower, part_legs, full_back_view,
                           quality_prompt, scene_prompt, llm_provider, llm_api_key, llm_model, creative_mode, convert_all_to_natural,
                           enable_negative, negative_preset, negative_prompt, lock_final_prompt, final_positive_prompt, shot_choice="上半身", angle_choice="正面", preview_generation=False, character_tag_selection="",
-                          scene_translation_source="", scene_translation_text="", manual_prompt_override=False, live_preview=False, background_only=False, expression_override=""):
+                          scene_translation_source="", scene_translation_text="", manual_prompt_override=False, live_preview=False, background_only=False, expression_override="",
+                          person_mode="1人用", duo_count_tag="2girls", character_preset_a="None", character_preset_b="None",
+                          pos_a="左 (Left)", pos_b="右 (Right)", shot_choice_a="指定なし", shot_choice_b="指定なし",
+                          action_a="", action_b="", common_tags="",
+                          override_target="キャラB", duo_translation_source="", duo_translation_json="{}"):
 
         enable_director = True
         enable_negative = True
-        background_only = bool(background_only and character_preset == "None" and llm_provider != "None (Raw Tag)")
+        is_duo = (person_mode == "2人用" and llm_provider != "None (Raw Tag)")
+        background_only = bool(not is_duo and background_only and character_preset == "None" and llm_provider != "None (Raw Tag)")
         resolved_override = self.resolve_wildcards((expression_override or "").strip()).strip(" ,")
         has_expression_override = bool(resolved_override) and not background_only
 
@@ -600,22 +712,68 @@ class AnimaPromptDirector:
         scene_valid = not scene_source or (
             scene_translation_source == scene_source and bool(translated_scene)
         )
-        if llm_provider != "None (Raw Tag)" and not preview_generation and not scene_valid:
-            raise ValueError("日本語のシーンが未変換、または変更されています。［プロンプト生成］でシーンを変換してください。")
 
-        if preview_generation and not live_preview and llm_provider != "None (Raw Tag)":
-            translated_scene = self.call_llm(
-                llm_provider, llm_api_key, llm_model,
-                self.resolve_wildcards(scene_source),
-                convert_all=False, creative_mode=creative_mode,
-            ) if scene_source else ""
-            scene_translation_source = scene_source
-            scene_translation_text = translated_scene
-            scene_valid = True
+        if pos_a == pos_b:
+            for cand in self.DUO_POSITIONS:
+                if cand != pos_a:
+                    pos_b = cand
+                    break
+        duo_source_obj = {
+            "pos_a": pos_a,
+            "pos_b": pos_b,
+            "action_a": (action_a or "").strip(),
+            "action_b": (action_b or "").strip(),
+            "scene": scene_source,
+        }
+        duo_source_str = json.dumps(duo_source_obj, ensure_ascii=False, sort_keys=True)
+        has_duo_text = bool(duo_source_obj["action_a"] or duo_source_obj["action_b"] or duo_source_obj["scene"])
+        try:
+            duo_translated = json.loads(duo_translation_json or "{}")
+            if not isinstance(duo_translated, dict):
+                duo_translated = {}
+        except Exception:
+            duo_translated = {}
+        duo_valid = not has_duo_text or (
+            duo_translation_source == duo_source_str and any(str(duo_translated.get(k, "")).strip() for k in ("action_a", "action_b", "scene"))
+        )
+
+        if is_duo:
+            if not preview_generation and not duo_valid:
+                raise ValueError("2人用の行動・シチュエーションが未変換、または変更されています。［プロンプト生成］で変換してください。")
+            if preview_generation and not live_preview:
+                if has_duo_text:
+                    duo_translated = self.translate_duo_scene_and_actions(
+                        llm_provider, llm_api_key, llm_model,
+                        pos_a, pos_b,
+                        self.resolve_wildcards(duo_source_obj["action_a"]),
+                        self.resolve_wildcards(duo_source_obj["action_b"]),
+                        self.resolve_wildcards(duo_source_obj["scene"]),
+                        creative_mode=creative_mode,
+                    )
+                else:
+                    duo_translated = {"action_a": "", "action_b": "", "scene": ""}
+                duo_translation_source = duo_source_str
+                duo_translation_json = json.dumps(duo_translated, ensure_ascii=False)
+                duo_valid = True
+        else:
+            if llm_provider != "None (Raw Tag)" and not preview_generation and not scene_valid:
+                raise ValueError("日本語のシーンが未変換、または変更されています。［プロンプト生成］でシーンを変換してください。")
+
+            if preview_generation and not live_preview and llm_provider != "None (Raw Tag)":
+                translated_scene = self.call_llm(
+                    llm_provider, llm_api_key, llm_model,
+                    self.resolve_wildcards(scene_source),
+                    convert_all=False, creative_mode=creative_mode,
+                ) if scene_source else ""
+                scene_translation_source = scene_source
+                scene_translation_text = translated_scene
+                scene_valid = True
 
         self._scene_translation_source = scene_translation_source
         self._scene_translation_text = scene_translation_text
-        self._scene_needs_translation = not scene_valid
+        self._scene_needs_translation = (not duo_valid) if is_duo else (not scene_valid)
+        self._duo_translation_source = duo_translation_source
+        self._duo_translation_json = duo_translation_json
 
         if lock_final_prompt and llm_provider == "Ollama (Local)" and not preview_generation:
             self.unload_ollama(llm_model)
@@ -682,6 +840,94 @@ class AnimaPromptDirector:
                 structured_positive = f"# --- EXPRESSION OVERRIDE ---\n{boosted},\n\n{base_positive}"
             else:
                 structured_positive = base_positive
+        elif is_duo:
+            sections_list = []
+            if quality_prompt.strip():
+                rq = self.resolve_wildcards(quality_prompt.strip())
+                rq = self.filter_front_elements(rq, is_back_view=is_back_view)
+                if has_expression_override:
+                    rq = re.sub(r'\bvery aesthetic\b\s*,?\s*', '', rq, flags=re.I)
+                clean_q = rq.rstrip(" ,")
+                if clean_q:
+                    sections_list.append(("# --- QUALITY & BASE ---", clean_q))
+
+            angle = self.ANGLE_TAGS.get(angle_choice, self.ANGLE_TAGS["正面"])
+            pos_a_tag, pos_a_desc = self.DUO_POSITIONS.get(pos_a, ("on the left", "positioned on the left side"))
+            pos_b_tag, pos_b_desc = self.DUO_POSITIONS.get(pos_b, ("on the right", "positioned on the right side"))
+            layout_items = [duo_count_tag.strip(), angle, f"character A {pos_a_tag}", f"character B {pos_b_tag}"]
+            if common_tags.strip():
+                rc = self.resolve_wildcards(common_tags.strip())
+                rc = self.filter_front_elements(rc, is_back_view=is_back_view).rstrip(" ,")
+                if rc:
+                    layout_items.append(rc)
+            sections_list.append(("# --- COMPOSITION & COMMON ---", ", ".join(x for x in layout_items if x)))
+
+            parsed_a = self.parse_character_file(character_preset_a)
+            tags_a = self.select_character_tags(parsed_a, character_preset_a, character_tag_selection, bucket="presets_a")
+            override_a = has_expression_override and override_target in ("キャラA", "両方")
+            override_b = has_expression_override and override_target in ("キャラB", "両方")
+            if override_a:
+                tags_a = self.filter_tags_for_expression_override(parsed_a, tags_a, resolved_override)
+            act_a_en = str(duo_translated.get("action_a", "") or "").strip(" ,") if duo_valid else ("[Action A changed: press プロンプト生成]" if duo_source_obj["action_a"] else "")
+            shot_a_tag = self.SHOT_TAGS.get(shot_choice_a, "")
+            block_a = [f"Character A ({pos_a_desc})"]
+            if shot_a_tag:
+                block_a.append(shot_a_tag)
+            if override_a:
+                boosted = resolved_override if resolved_override.startswith("(") else f"({resolved_override}:1.25)"
+                block_a.append(boosted)
+            if tags_a:
+                block_a.append(", ".join(tags_a))
+            if act_a_en:
+                block_a.append(act_a_en)
+            sections_list.append(("# --- CHARACTER A ---", ", ".join(block_a)))
+
+            parsed_b = self.parse_character_file(character_preset_b)
+            tags_b = self.select_character_tags(parsed_b, character_preset_b, character_tag_selection, bucket="presets_b")
+            if override_b:
+                tags_b = self.filter_tags_for_expression_override(parsed_b, tags_b, resolved_override)
+            act_b_en = str(duo_translated.get("action_b", "") or "").strip(" ,") if duo_valid else ("[Action B changed: press プロンプト生成]" if duo_source_obj["action_b"] else "")
+            shot_b_tag = self.SHOT_TAGS.get(shot_choice_b, "")
+            block_b = [f"Character B ({pos_b_desc})"]
+            if shot_b_tag:
+                block_b.append(shot_b_tag)
+            if override_b:
+                boosted = resolved_override if resolved_override.startswith("(") else f"({resolved_override}:1.25)"
+                block_b.append(boosted)
+            if tags_b:
+                block_b.append(", ".join(tags_b))
+            if act_b_en:
+                block_b.append(act_b_en)
+            sections_list.append(("# --- CHARACTER B ---", ", ".join(block_b)))
+
+            scene_en = str(duo_translated.get("scene", "") or "").strip(" ,") if duo_valid else ("[Scene changed: press プロンプト生成]" if duo_source_obj["scene"] else "")
+            if scene_en:
+                sections_list.append(("# --- SITUATION & BACKGROUND ---", scene_en))
+
+            if is_back_view:
+                sections_list.append(("# --- POSE ENFORCEMENT ---", "completely from behind, back of head, unseen face, facing away"))
+
+            if convert_all_to_natural and preview_generation and not live_preview:
+                quality_section = [val for hdr, val in sections_list if hdr == "# --- QUALITY & BASE ---"]
+                target_sections = [(hdr, val) for hdr, val in sections_list if hdr != "# --- QUALITY & BASE ---"]
+                raw_combined = "\n\n".join([f"{hdr}\n{val}" for hdr, val in target_sections if val])
+                natural_result = self.call_llm(
+                    llm_provider, llm_api_key, llm_model, raw_combined,
+                    convert_all=True, creative_mode="オフ"
+                )
+                final_parts = []
+                if quality_section and quality_section[0]:
+                    final_parts.append(f"# --- QUALITY & BASE ---\n{quality_section[0]}")
+                if natural_result and natural_result.strip():
+                    if full_back_view:
+                        natural_result = self.filter_front_elements(natural_result, is_back_view=True)
+                    final_parts.append(natural_result.strip())
+                else:
+                    final_parts.append("\n\n".join([f"{hdr}\n{val}," for hdr, val in target_sections if val]))
+                structured_positive = "\n\n".join(final_parts)
+            else:
+                formatted_blocks = [f"{hdr}\n{val}," for hdr, val in sections_list if val]
+                structured_positive = "\n\n".join(formatted_blocks)
         else:
             parsed = self.parse_character_file(character_preset)
             sections_list = []
@@ -763,6 +1009,68 @@ class AnimaPromptDirector:
             "result": (model, clip, pos_conditioning, neg_conditioning)
         }
 
+_ANIMA_PRESET_FILES = {"models": "llm_models.json"}
+
+def _anima_preset_path(kind):
+    if kind not in _ANIMA_PRESET_FILES:
+        raise ValueError("不明なプリセット種別です")
+    return os.path.join(os.path.dirname(__file__), "presets", _ANIMA_PRESET_FILES[kind])
+
+def _anima_read_presets(kind):
+    try:
+        with open(_anima_preset_path(kind), encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError("プリセットファイルの形式が不正です")
+    return data
+
+@PromptServer.instance.routes.get("/anima/director/presets/{kind}")
+async def anima_get_presets(request):
+    try:
+        return web.json_response(_anima_read_presets(request.match_info["kind"]), headers={"Cache-Control": "no-store"})
+    except Exception as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+@PromptServer.instance.routes.post("/anima/director/presets/{kind}")
+async def anima_change_presets(request):
+    try:
+        kind = request.match_info["kind"]
+        body = await request.json()
+        name = body["name"].strip()
+        group = body["provider"].strip() if kind == "models" else "styles"
+        if not name or not group:
+            raise ValueError("名前を入力してください")
+        data = _anima_read_presets(kind)
+        entries = data.setdefault(group, {})
+        if body["action"] == "delete":
+            entries.pop(name, None)
+        elif body["action"] == "save":
+            value = name if kind == "models" else body["value"]
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError("内容を入力してください")
+            if name in entries and not body.get("overwrite"):
+                raise ValueError("同名のプリセットが存在します")
+            entries[name] = value
+        else:
+            raise ValueError("不明な操作です")
+        path = _anima_preset_path(kind)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        import tempfile
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, path)
+        finally:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+        return web.json_response(data)
+    except Exception as exc:
+        return web.json_response({"error": str(exc)}, status=400)
+
+
 @PromptServer.instance.routes.get("/anima/director/character_tags")
 async def anima_director_character_tags(request):
     try:
@@ -824,12 +1132,14 @@ async def anima_generate_prompt(request):
             result = director.direct_and_encode(model=None, clip=None, preview_generation=True, live_preview=live_preview, **values)
             return (result["ui"]["final_text"][0], result["ui"]["negative_used"][0],
                     director._scene_translation_source, director._scene_translation_text,
-                    director._scene_needs_translation)
-        positive, negative, source, translated, stale = await asyncio.to_thread(generate)
+                    director._scene_needs_translation,
+                    director._duo_translation_source, director._duo_translation_json)
+        positive, negative, source, translated, stale, duo_src, duo_json = await asyncio.to_thread(generate)
         print(f"[AnimaPromptDirector] Preview complete: request_id={request_id}, positive_characters={len(positive)}")
         return web.json_response({"positive": positive, "negative": negative, "request_id": request_id,
                                   "scene_translation_source": source, "scene_translation_text": translated,
-                                  "scene_needs_translation": stale})
+                                  "scene_needs_translation": stale,
+                                  "duo_translation_source": duo_src, "duo_translation_json": duo_json})
     except Exception as exc:
         print(f"[AnimaPromptDirector] Preview failed: {exc}")
         return web.json_response({"error": str(exc)}, status=500)
