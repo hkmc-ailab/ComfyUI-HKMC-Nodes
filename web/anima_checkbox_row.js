@@ -11,7 +11,18 @@ const CHARACTER_CATEGORIES = [
     ["accessories", "装飾・装備"], ["expression", "表情"], ["pose", "ポーズ"],
     ["other", "その他"]
 ];
-const HIDDEN = ["enable_director", "character_preset", "character_tag_selection", "part_head", "part_upper", "part_waist", "part_lower", "part_legs", "full_back_view", "shot_choice", "angle_choice", "quality_prompt", "scene_prompt", "background_only", "llm_provider", "llm_api_key", "llm_model", "creative_mode", "convert_all_to_natural", "enable_negative", "negative_preset", "negative_prompt", "lock_final_prompt", "final_positive_prompt", "scene_translation_source", "scene_translation_text", "manual_prompt_override"];
+const DUO_POSITIONS = [
+    "左 (Left)",
+    "右 (Right)",
+    "上 (Top)",
+    "下 (Bottom)",
+    "手前・左 (Foreground Left)",
+    "手前・右 (Foreground Right)",
+    "奥・左 (Background Left)",
+    "奥・右 (Background Right)"
+];
+const DUO_SHOTS = ["指定なし", ...SHOTS];
+const HIDDEN = ["enable_director", "character_preset", "character_tag_selection", "part_head", "part_upper", "part_waist", "part_lower", "part_legs", "full_back_view", "shot_choice", "angle_choice", "quality_prompt", "scene_prompt", "background_only", "llm_provider", "llm_api_key", "llm_model", "creative_mode", "convert_all_to_natural", "enable_negative", "negative_preset", "negative_prompt", "lock_final_prompt", "final_positive_prompt", "scene_translation_source", "scene_translation_text", "manual_prompt_override", "person_mode", "duo_count_tag", "character_preset_a", "character_preset_b", "pos_a", "pos_b", "shot_choice_a", "shot_choice_b", "action_a", "action_b", "common_tags", "override_target", "duo_translation_source", "duo_translation_json"];
 
 function installAnimaStyles() {
     if (document.getElementById("anima-director-styles-v5")) return;
@@ -23,6 +34,17 @@ function installAnimaStyles() {
         .ad5-mode label { flex:1;display:flex;align-items:center;justify-content:center;gap:7px;padding:7px 4px;cursor:pointer;background:#171717;border:1px solid #383838;border-radius:7px;font-weight:600;color:#aab4bf; }
         .ad5-mode label.selected { background:#183247;border-color:#4384b4;color:white; }
         .ad5-mode input { margin:0;accent-color:#1987d0; }
+        .ad5-submode { flex-shrink:0;display:flex;align-items:center;gap:14px;padding:6px 12px;border-bottom:1px solid #272727; }
+        .ad5-submode label { display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:11px;font-weight:600;color:#9aa5b1;white-space:nowrap; }
+        .ad5-submode label.selected { color:#ffffff; }
+        .ad5-submode input { margin:0;width:13px;height:13px;accent-color:#1987d0;cursor:pointer; }
+        .ad5-duo-card { display:flex;flex-direction:column;gap:7px;padding:9px;background:#101215;border:1px solid #333842;border-radius:8px; }
+        .ad5-duo-card-head { display:flex;align-items:center;justify-content:space-between;gap:6px; }
+        .ad5-duo-badge { font-size:11px;font-weight:700;color:#8bb4dc; }
+        .ad5-duo-badge.b { color:#e09b78; }
+        .ad5-pos-grid { display:grid;grid-template-columns:1fr auto 1fr;gap:6px;align-items:end; }
+        .ad5-swap-btn { padding:7px 9px;background:#1d2229;color:#c5d3e0;border:1px solid #3b444f;border-radius:7px;font-size:11px;font-weight:700;cursor:pointer; }
+        .ad5-swap-btn:hover { border-color:#6a9ac5;color:#fff; }
         .ad5-tabs { display:flex;flex-shrink:0;gap:5px;padding:6px 10px 0;border-bottom:1px solid #282828; }
         .ad5-tabs button { flex:1;padding:7px 3px;background:#141416;border:1px solid #24262b;border-bottom:0;border-radius:6px 6px 0 0;color:#8b949e;font-size:11px;font-weight:600;cursor:pointer; }
         .ad5-tabs button.active { background:#2c2f36;border-color:#4a4f5a;color:#fff; }
@@ -65,6 +87,40 @@ function installAnimaStyles() {
         .ad5-character-item { display:flex;gap:8px;align-items:flex-start;padding:3px 0;cursor:pointer;color:#bcc7d2;font:10px/1.45 Consolas,monospace;overflow-wrap:anywhere; }
         .ad5-character-item input { margin-top:2px; }
         .ad5-character-notice { font-size:10px;line-height:1.5;color:#91a4b6; }
+        .ad5-preset-btn {
+            background: #18191c;
+            border: 1px solid #333842;
+            color: #8bb4dc;
+            font-size: 10px;
+            font-weight: bold;
+            padding: 4px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.12s;
+            line-height: 1.2;
+            appearance: none;
+            box-shadow: none;
+            background-image: none;
+        }
+        .ad5-preset-btn.save:not(:disabled) {
+            background: #1767a3; border-color: #4389bd; color: #f4faff;
+        }
+        .ad5-preset-btn.save:hover:not(:disabled) {
+            background: #207bbd; border-color: #65a6d7;
+        }
+        .ad5-preset-btn.del:not(:disabled) {
+            background: #87353d; border-color: #b6535d; color: #fff4f4;
+        }
+        .ad5-preset-btn.del:hover:not(:disabled) {
+            background: #a64049; border-color: #d46b75;
+        }
+        .ad5-preset-btn:disabled {
+            opacity: 0.48; cursor: not-allowed;
+        }
+        .ad5-label-green {
+            color: #7ecf9d !important;
+        }
     `;
     document.head.appendChild(style);
 }
@@ -86,6 +142,7 @@ app.registerExtension({
             let refreshUsed = null;
             let currentTab = "考案";
             let mode = get("llm_provider")?.value === "None (Raw Tag)" ? "normal" : "llm";
+            let personMode = get("person_mode")?.value === "2人用" ? "2人用" : "1人用";
             let lastProvider = mode === "llm" ? get("llm_provider")?.value : "Ollama (Local)";
             const existingModeState = node.properties?.animaDirectorModeState;
             let restoringModeState = false;
@@ -95,9 +152,14 @@ app.registerExtension({
             const currentLock = () => get("lock_final_prompt")?.value === true;
             let modeState = {
                 llm: {
-                    positive: mode === "llm" ? currentPositive() : asText(existingModeState?.llm?.positive),
-                    negative: mode === "llm" ? currentNegative() : asText(existingModeState?.llm?.negative ?? get("negative_prompt")?.value),
-                    locked: mode === "llm" ? currentLock() : existingModeState?.llm?.locked === true
+                    positive: (mode === "llm" && personMode === "1人用") ? currentPositive() : asText(existingModeState?.llm?.positive),
+                    negative: (mode === "llm" && personMode === "1人用") ? currentNegative() : asText(existingModeState?.llm?.negative ?? get("negative_prompt")?.value),
+                    locked: (mode === "llm" && personMode === "1人用") ? currentLock() : existingModeState?.llm?.locked === true
+                },
+                llm_duo: {
+                    positive: (mode === "llm" && personMode === "2人用") ? currentPositive() : asText(existingModeState?.llm_duo?.positive),
+                    negative: (mode === "llm" && personMode === "2人用") ? currentNegative() : asText(existingModeState?.llm_duo?.negative ?? get("negative_prompt")?.value),
+                    locked: (mode === "llm" && personMode === "2人用") ? currentLock() : existingModeState?.llm_duo?.locked === true
                 },
                 normal: {
                     positive: mode === "normal" ? currentPositive() : asText(existingModeState?.normal?.positive),
@@ -105,19 +167,22 @@ app.registerExtension({
                 }
             };
             if (mode === "normal" && typeof existingModeState?.lastProvider === "string" && existingModeState.lastProvider !== "None (Raw Tag)") lastProvider = existingModeState.lastProvider;
+            const activeLlmSlot = () => personMode === "2人用" ? "llm_duo" : "llm";
             const persistModeState = () => {
                 node.properties ||= {};
                 node.properties.animaDirectorModeState = {
-                    version: 2,
+                    version: 3,
                     activeMode: mode,
+                    personMode,
                     lastProvider,
                     llm: { ...modeState.llm },
+                    llm_duo: { ...modeState.llm_duo },
                     normal: { ...modeState.normal }
                 };
             };
             const snapshotMode = () => {
                 if (mode === "llm") {
-                    modeState.llm = { positive: currentPositive(), negative: currentNegative(), locked: currentLock() };
+                    modeState[activeLlmSlot()] = { positive: currentPositive(), negative: currentNegative(), locked: currentLock() };
                 } else {
                     modeState.normal = { positive: currentPositive(), negative: currentNegative() };
                 }
@@ -125,17 +190,24 @@ app.registerExtension({
             };
             const hydrateModeState = () => {
                 const saved = node.properties?.animaDirectorModeState;
-                const isSaved = saved && (saved.version === 1 || saved.version === 2);
+                const isSaved = saved && (saved.version === 1 || saved.version === 2 || saved.version === 3);
                 const savedMode = isSaved && saved.activeMode === "normal" ? "normal"
                     : isSaved && saved.activeMode === "llm" ? "llm" : null;
                 const providerValue = asText(get("llm_provider")?.value);
+                const widgetPersonMode = get("person_mode")?.value === "2人用" ? "2人用" : "1人用";
                 const currentMode = savedMode || (providerValue === "None (Raw Tag)" ? "normal" : "llm");
+                personMode = (isSaved && (saved.personMode === "2人用" || saved.personMode === "1人用")) ? saved.personMode : widgetPersonMode;
                 if (isSaved) {
                     const fallbackLLM = providerValue !== "None (Raw Tag)";
                     modeState.llm = {
-                        positive: asText(saved.llm?.positive ?? (fallbackLLM ? currentPositive() : "")),
-                        negative: asText(saved.llm?.negative ?? (fallbackLLM ? currentNegative() : "")),
-                        locked: typeof saved.llm?.locked === "boolean" ? saved.llm.locked : fallbackLLM && currentLock()
+                        positive: asText(saved.llm?.positive ?? ((fallbackLLM && personMode === "1人用") ? currentPositive() : "")),
+                        negative: asText(saved.llm?.negative ?? ((fallbackLLM && personMode === "1人用") ? currentNegative() : "")),
+                        locked: typeof saved.llm?.locked === "boolean" ? saved.llm.locked : (fallbackLLM && personMode === "1人用" && currentLock())
+                    };
+                    modeState.llm_duo = {
+                        positive: asText(saved.llm_duo?.positive ?? ((fallbackLLM && personMode === "2人用") ? currentPositive() : "")),
+                        negative: asText(saved.llm_duo?.negative ?? ((fallbackLLM && personMode === "2人用") ? currentNegative() : "")),
+                        locked: typeof saved.llm_duo?.locked === "boolean" ? saved.llm_duo.locked : (fallbackLLM && personMode === "2人用" && currentLock())
                     };
                     modeState.normal = {
                         positive: asText(saved.normal?.positive ?? (fallbackLLM ? "" : currentPositive())),
@@ -146,7 +218,7 @@ app.registerExtension({
                     }
                 } else {
                     if (currentMode === "llm") {
-                        modeState.llm = { positive: currentPositive(), negative: currentNegative(), locked: currentLock() };
+                        modeState[activeLlmSlot()] = { positive: currentPositive(), negative: currentNegative(), locked: currentLock() };
                     } else {
                         modeState.normal = { positive: currentPositive(), negative: currentNegative() };
                     }
@@ -157,11 +229,13 @@ app.registerExtension({
                 }
                 restoringModeState = true;
                 try {
+                    set("person_mode", personMode, false);
                     if (mode === "llm") {
+                        const slot = modeState[activeLlmSlot()];
                         set("llm_provider", lastProvider || "Ollama (Local)", false);
-                        set("final_positive_prompt", modeState.llm.positive, false);
-                        set("negative_prompt", modeState.llm.negative, false);
-                        set("lock_final_prompt", modeState.llm.locked && !!modeState.llm.positive.trim(), false);
+                        set("final_positive_prompt", slot.positive, false);
+                        set("negative_prompt", slot.negative, false);
+                        set("lock_final_prompt", slot.locked && !!slot.positive.trim(), false);
                     } else {
                         set("llm_provider", "None (Raw Tag)", false);
                         set("final_positive_prompt", modeState.normal.positive, false);
@@ -181,26 +255,26 @@ app.registerExtension({
             let generationSerial = 0;
             let previewSerial = 0;
             let previewTimer = null;
-            let activeTagPreset = "";
-            let loadingTagPreset = "";
-            let tagLoadError = "";
-            let presetTags = [];
-            let tagLoadSerial = 0;
-            let tagLoadPromise = null;
-            let tagScrollTop = 0;
-            const expandedCategories = new Set();
+            const tagSlots = {
+                single: { widget: "character_preset", bucket: "presets", activePreset: "", loadingPreset: "", error: "", tags: [], serial: 0, promise: null, scrollTop: 0, expanded: new Set(), collapsed: false },
+                a: { widget: "character_preset_a", bucket: "presets_a", activePreset: "", loadingPreset: "", error: "", tags: [], serial: 0, promise: null, scrollTop: 0, expanded: new Set(), collapsed: true },
+                b: { widget: "character_preset_b", bucket: "presets_b", activePreset: "", loadingPreset: "", error: "", tags: [], serial: 0, promise: null, scrollTop: 0, expanded: new Set(), collapsed: true }
+            };
             let refreshLivePreview = () => {};
-            const llmOnlySources = new Set(["scene_prompt", "llm_provider", "llm_api_key", "llm_model", "creative_mode"]);
+            const llmOnlySources = new Set(["scene_prompt", "action_a", "action_b", "llm_provider", "llm_api_key", "llm_model", "creative_mode"]);
             const generationSources = new Set([
-                "character_preset", "shot_choice", "angle_choice", "quality_prompt", "scene_prompt", "background_only",
+                "character_preset", "character_preset_a", "character_preset_b", "duo_count_tag",
+                "pos_a", "pos_b", "shot_choice_a", "shot_choice_b", "action_a", "action_b", "common_tags", "override_target",
+                "shot_choice", "angle_choice", "quality_prompt", "scene_prompt", "background_only",
                 "llm_provider", "llm_api_key", "llm_model", "creative_mode", "convert_all_to_natural",
                 "negative_preset", "negative_prompt", "full_back_view", "character_tag_selection"
             ]);
             const root = document.createElement("div"); root.className = "ad5";
             const modeBar = document.createElement("div"); modeBar.className = "ad5-mode";
+            const subModeBar = document.createElement("div"); subModeBar.className = "ad5-submode";
             const tabBar = document.createElement("div"); tabBar.className = "ad5-tabs";
             const body = document.createElement("div"); body.className = "ad5-body";
-            root.append(modeBar, tabBar, body);
+            root.append(modeBar, subModeBar, tabBar, body);
             const make = (tag, text) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; };
             const set = (name, value, invalidate = true) => {
                 const widget = get(name);
@@ -218,8 +292,8 @@ app.registerExtension({
                         } else if (generationSources.has(name)) {
                             if (llmOnlySources.has(name)) generationRevision++;
                             if (get("manual_prompt_override")?.value) set("manual_prompt_override", false, false);
-                            if (name === "scene_prompt") {
-                                status.textContent = "シーン文章を変更しました。［プロンプト生成］で日本語を英語に変換してください。";
+                            if (name === "scene_prompt" || name === "action_a" || name === "action_b") {
+                                status.textContent = "日本語の行動・シーンを変更しました。［プロンプト生成］で英語に変換してください。";
                             } else {
                                 status.textContent = "設定を反映しました。Queueでそのまま生成できます。";
                             }
@@ -263,48 +337,122 @@ app.registerExtension({
                 e.onchange = () => { set(name,e.value); if (name === "llm_provider") { lastProvider = e.value; persistModeState(); } };
                 return addField(title,e);
             };
+            const presetField = (control, kind) => {
+                const row = control?.parentElement;
+                const models = kind === "models";
+                const input = row?.querySelector(models ? "input" : "textarea");
+                if (!row || !input) return control;
+                const bar = document.createElement("div");
+                bar.style.cssText = "display:flex;gap:6px;align-items:center;flex-wrap:wrap;";
+                const select = document.createElement("select");
+                select.style.cssText = "flex:1;min-width:100px;background:#202020;color:#eee;border:1px solid #555;border-radius:6px;padding:5px;";
+                const save = make("button", "登録"), del = make("button", "削除");
+                save.type = del.type = "button";
+                save.className = "ad5-preset-btn save";
+                del.className = "ad5-preset-btn del";
+                const presetStatus = document.createElement("div");
+                presetStatus.style.cssText = "font-size:11px;color:#aaa;";
+                const group = () => models ? String(get("llm_provider")?.value || "Ollama (Local)") : "styles";
+                let data = {}, busy = false, loaded = false;
+                const refresh = (chosen = "") => {
+                    select.replaceChildren(new Option(models ? "登録済みモデル" : "プリセットを選択", ""));
+                    for (const name of Object.keys(data[group()] || {}).sort()) select.add(new Option(name, name));
+                    select.value = Object.prototype.hasOwnProperty.call(data[group()] || {}, chosen) ? chosen : "";
+                };
+                const request = async (reqBody) => {
+                    const res = await api.fetchApi(`/anima/director/presets/${kind}`, reqBody ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(reqBody) } : { cache: "no-store" });
+                    const result = await res.json();
+                    if (!res.ok) throw new Error(result.error || "プリセットの取得に失敗しました");
+                    return result;
+                };
+                const run = async (fn) => {
+                    if (busy) return;
+                    busy = true; select.disabled = save.disabled = del.disabled = true;
+                    try { await fn(); presetStatus.textContent = ""; }
+                    catch (e) { presetStatus.textContent = e.message; }
+                    finally { busy = false; select.disabled = save.disabled = del.disabled = !loaded; }
+                };
+                select.onchange = () => {
+                    const value = data[group()]?.[select.value];
+                    if (typeof value === "string") { input.value = value; input.dispatchEvent(new Event("input", { bubbles: true })); }
+                };
+                save.onclick = () => run(async () => {
+                    const value = input.value;
+                    if (!value.trim()) throw new Error("内容を入力してください");
+                    const name = models ? value.trim() : window.prompt("プリセット名", select.value || "")?.trim();
+                    if (!name) return;
+                    const provider = group();
+                    const exists = Object.prototype.hasOwnProperty.call(data[provider] || {}, name);
+                    if (exists && (models || !window.confirm(`「${name}」を上書きしますか？`))) return;
+                    data = await request({ action: "save", provider, name, value, overwrite: exists });
+                    refresh(group() === provider ? name : "");
+                });
+                del.onclick = () => run(async () => {
+                    const name = select.value, provider = group();
+                    if (!name || !window.confirm(`「${name}」を削除しますか？`)) return;
+                    data = await request({ action: "delete", provider, name });
+                    refresh();
+                });
+                bar.append(select, save, del);
+                if (models) row.append(bar, presetStatus); else { row.insertBefore(bar, input); row.append(presetStatus); }
+                if (models) {
+                    queueMicrotask(() => {
+                        const providerSel = body.querySelector("select");
+                        if (providerSel && providerSel !== select) providerSel.addEventListener("change", () => refresh(input.value.trim()));
+                    });
+                }
+                refresh();
+                run(async () => { data = await request(); loaded = true; refresh(models ? input.value.trim() : ""); });
+                return control;
+            };
             const selectionState = () => {
                 try {
                     const parsed = JSON.parse(String(get("character_tag_selection")?.value || "{}"));
-                    if (parsed && parsed.version === 1 && parsed.presets && typeof parsed.presets === "object" && !Array.isArray(parsed.presets)) return parsed;
+                    if (parsed && parsed.version === 1 && parsed.presets && typeof parsed.presets === "object" && !Array.isArray(parsed.presets)) {
+                        return { version: 1, presets: parsed.presets, presets_a: parsed.presets_a || {}, presets_b: parsed.presets_b || {} };
+                    }
                 } catch (error) {}
-                return { version: 1, presets: {} };
+                return { version: 1, presets: {}, presets_a: {}, presets_b: {} };
             };
-            const disabledTags = preset => {
+            const disabledTags = (preset, slotKey = "single") => {
+                const slot = tagSlots[slotKey];
                 const state = selectionState();
-                const values = Object.prototype.hasOwnProperty.call(state.presets, preset) ? state.presets[preset] : [];
+                const map = state[slot.bucket] || {};
+                const values = Object.prototype.hasOwnProperty.call(map, preset) ? map[preset] : [];
                 return new Set(Array.isArray(values) ? values.filter(x => typeof x === "string") : []);
             };
-            const saveDisabledTags = disabled => {
-                const preset = String(get("character_preset")?.value ?? "None");
-                if (preset === "None" || activeTagPreset !== preset || tagLoadError) return;
+            const saveDisabledTags = (disabled, slotKey = "single") => {
+                const slot = tagSlots[slotKey];
+                const preset = String(get(slot.widget)?.value ?? "None");
+                if (preset === "None" || slot.activePreset !== preset || slot.error) return;
                 const state = selectionState();
-                const presets = { ...state.presets };
-                const valid = new Set(presetTags.map(x => x.key));
+                const map = { ...(state[slot.bucket] || {}) };
+                const valid = new Set(slot.tags.map(x => x.key));
                 const keys = [...disabled].filter(key => valid.has(key));
-                if (keys.length) presets[preset] = keys;
-                else delete presets[preset];
-                set("character_tag_selection", JSON.stringify({ version: 1, presets }));
+                if (keys.length) map[preset] = keys;
+                else delete map[preset];
+                set("character_tag_selection", JSON.stringify({ ...state, [slot.bucket]: map }));
                 draw();
             };
-            const loadCharacterTags = (force = false) => {
-                const preset = String(get("character_preset")?.value ?? "None");
+            const loadCharacterTags = (force = false, slotKey = "single") => {
+                const slot = tagSlots[slotKey];
+                const preset = String(get(slot.widget)?.value ?? "None");
                 if (preset === "None") {
-                    tagLoadSerial++;
-                    activeTagPreset = "None";
-                    loadingTagPreset = "";
-                    presetTags = [];
-                    tagLoadError = "";
-                    tagLoadPromise = null;
+                    slot.serial++;
+                    slot.activePreset = "None";
+                    slot.loadingPreset = "";
+                    slot.tags = [];
+                    slot.error = "";
+                    slot.promise = null;
                     return Promise.resolve([]);
                 }
-                if (!force && activeTagPreset === preset && !tagLoadError) return Promise.resolve(presetTags);
-                if (!force && loadingTagPreset === preset && tagLoadPromise) return tagLoadPromise;
-                const serial = ++tagLoadSerial;
-                activeTagPreset = "";
-                loadingTagPreset = preset;
-                tagLoadError = "";
-                presetTags = [];
+                if (!force && slot.activePreset === preset && !slot.error) return Promise.resolve(slot.tags);
+                if (!force && slot.loadingPreset === preset && slot.promise) return slot.promise;
+                const serial = ++slot.serial;
+                slot.activePreset = "";
+                slot.loadingPreset = preset;
+                slot.error = "";
+                slot.tags = [];
                 draw();
                 const task = (async () => {
                     try {
@@ -312,34 +460,36 @@ app.registerExtension({
                         const result = await response.json();
                         if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
                         if (result.preset !== preset || !Array.isArray(result.tags)) throw new Error("JSONプリセットの読み込み結果が不正です");
-                        if (serial !== tagLoadSerial || get("character_preset")?.value !== preset) return [];
-                        presetTags = result.tags.filter(tag => tag && typeof tag.key === "string" && typeof tag.text === "string" && typeof tag.category === "string");
-                        activeTagPreset = preset;
-                        tagLoadError = "";
-                        return presetTags;
+                        if (serial !== slot.serial || get(slot.widget)?.value !== preset) return [];
+                        slot.tags = result.tags.filter(tag => tag && typeof tag.key === "string" && typeof tag.text === "string" && typeof tag.category === "string");
+                        slot.activePreset = preset;
+                        slot.error = "";
+                        return slot.tags;
                     } catch (error) {
-                        if (serial !== tagLoadSerial || get("character_preset")?.value !== preset) return [];
-                        tagLoadError = String(error.message || error);
-                        activeTagPreset = preset;
-                        presetTags = [];
+                        if (serial !== slot.serial || get(slot.widget)?.value !== preset) return [];
+                        slot.error = String(error.message || error);
+                        slot.activePreset = preset;
+                        slot.tags = [];
                         return [];
                     } finally {
-                        if (serial === tagLoadSerial) {
-                            loadingTagPreset = "";
-                            tagLoadPromise = null;
+                        if (serial === slot.serial) {
+                            slot.loadingPreset = "";
+                            slot.promise = null;
                             draw();
                         }
                     }
                 })();
-                tagLoadPromise = task;
+                slot.promise = task;
                 return task;
             };
-            const renderCharacterSelection = () => {
-                const preset = String(get("character_preset")?.value ?? "None");
+            const renderCharacterSelection = (host = body, slotKey = "single", collapsible = false) => {
+                const slot = tagSlots[slotKey];
+                const preset = String(get(slot.widget)?.value ?? "None");
                 const section = make("div"); section.className = "ad5-character";
-                body.appendChild(section);
+                host.appendChild(section);
                 const toolbar = make("div"); toolbar.className = "ad5-character-bar";
-                const title = make("div", "キャラクター特徴の適用（JSON分類）"); title.className = "ad5-character-title";
+                const title = make("div", collapsible ? "適用タグ選択（JSON分類）" : "キャラクター特徴の適用（JSON分類）");
+                title.className = "ad5-character-title";
                 const tools = make("div"); tools.className = "ad5-character-tools";
                 const makeTool = (label, callback) => { const button = make("button", label); button.type = "button"; button.onclick = callback; tools.appendChild(button); return button; };
                 toolbar.append(title, tools);
@@ -350,30 +500,38 @@ app.registerExtension({
                     section.appendChild(notice);
                     return section;
                 }
-                if (loadingTagPreset === preset || (activeTagPreset !== preset && !tagLoadError)) {
+                if (slot.loadingPreset === preset || (slot.activePreset !== preset && !slot.error)) {
                     notice.textContent = "JSONの分類を読み込んでいます…";
                     section.appendChild(notice);
                     return section;
                 }
-                if (tagLoadError) {
-                    notice.textContent = `JSONの読み込みに失敗しました：${tagLoadError}`;
-                    makeTool("再読込", () => loadCharacterTags(true));
+                if (slot.error) {
+                    notice.textContent = `JSONの読み込みに失敗しました：${slot.error}`;
+                    makeTool("再読込", () => loadCharacterTags(true, slotKey));
                     section.appendChild(notice);
                     return section;
                 }
-                const disabled = disabledTags(preset);
-                const enabledCount = presetTags.filter(t => !disabled.has(t.key)).length;
-                const summary = make("div", `適用 ${enabledCount} / ${presetTags.length} タグ。`);
+                const disabled = disabledTags(preset, slotKey);
+                const enabledCount = slot.tags.filter(t => !disabled.has(t.key)).length;
+                const summary = make("div", `適用 ${enabledCount} / ${slot.tags.length} タグ`);
                 summary.className = "ad5-character-summary";
                 section.appendChild(summary);
+                if (collapsible) {
+                    const foldBtn = makeTool(slot.collapsed ? "▼ タグ一覧を開く" : "▲ 閉じる", () => {
+                        slot.collapsed = !slot.collapsed;
+                        draw();
+                    });
+                    foldBtn.style.borderColor = "#4384b4";
+                    if (slot.collapsed) return section;
+                }
                 const list = make("div"); list.className = "ad5-character-list";
-                list.style.maxHeight = `${Math.max(245, Math.min(620, (node.size?.[1] || 710) - 415))}px`;
-                const commit = nextDisabled => { tagScrollTop = list.scrollTop; saveDisabledTags(nextDisabled); };
+                list.style.maxHeight = collapsible ? "210px" : `${Math.max(245, Math.min(620, (node.size?.[1] || 710) - 415))}px`;
+                const commit = nextDisabled => { slot.scrollTop = list.scrollTop; saveDisabledTags(nextDisabled, slotKey); };
                 makeTool("全選択", () => commit(new Set()));
-                makeTool("全解除", () => commit(new Set(presetTags.map(t => t.key))));
-                makeTool("更新", () => { tagScrollTop = 0; loadCharacterTags(true); });
+                makeTool("全解除", () => commit(new Set(slot.tags.map(t => t.key))));
+                makeTool("更新", () => { slot.scrollTop = 0; loadCharacterTags(true, slotKey); });
                 for (const [category, label] of CHARACTER_CATEGORIES) {
-                    const items = presetTags.filter(tag => tag.category === category);
+                    const items = slot.tags.filter(tag => tag.category === category);
                     const count = items.filter(tag => !disabled.has(tag.key)).length;
                     const group = make("div"); group.className = "ad5-character-group";
                     const header = make("div"); header.className = "ad5-character-head";
@@ -392,21 +550,21 @@ app.registerExtension({
                     const labelEl = make("label", label); labelEl.className = "ad5-character-label";
                     labelEl.onclick = () => { if (!checkbox.disabled) { checkbox.checked = !checkbox.checked; checkbox.onchange(); } };
                     const countEl = make("span", `${count}/${items.length}`); countEl.className = "ad5-character-count";
-                    const expand = make("button", expandedCategories.has(category) ? "▲" : "▼");
+                    const expand = make("button", slot.expanded.has(category) ? "▲" : "▼");
                     expand.className = "ad5-character-expand";
                     expand.type = "button";
-                    expand.title = expandedCategories.has(category) ? "個別タグを閉じる" : "個別タグを開く";
+                    expand.title = slot.expanded.has(category) ? "個別タグを閉じる" : "個別タグを開く";
                     expand.setAttribute("aria-label", expand.title);
-                    expand.setAttribute("aria-expanded", String(expandedCategories.has(category)));
+                    expand.setAttribute("aria-expanded", String(slot.expanded.has(category)));
                     expand.onclick = () => {
-                        tagScrollTop = list.scrollTop;
-                        if (expandedCategories.has(category)) expandedCategories.delete(category);
-                        else expandedCategories.add(category);
+                        slot.scrollTop = list.scrollTop;
+                        if (slot.expanded.has(category)) slot.expanded.delete(category);
+                        else slot.expanded.add(category);
                         draw();
                     };
                     header.append(checkbox, labelEl, countEl, expand);
                     group.appendChild(header);
-                    if (expandedCategories.has(category)) {
+                    if (slot.expanded.has(category)) {
                         const inner = make("div"); inner.className = "ad5-character-items";
                         if (!items.length) {
                             const empty = make("div", "この分類にタグはありません"); empty.className = "ad5-character-notice";
@@ -430,7 +588,7 @@ app.registerExtension({
                     list.appendChild(group);
                 }
                 section.appendChild(list);
-                list.scrollTop = tagScrollTop;
+                list.scrollTop = slot.scrollTop;
                 return null;
             };
             const readOnly = (title, getter, rows = 5) => {
@@ -477,13 +635,17 @@ app.registerExtension({
             };
             const generate = async () => {
                 if (generationPending || mode !== "llm") return;
-                const preset = String(get("character_preset")?.value ?? "None");
-                if (preset !== "None") {
-                    await loadCharacterTags();
-                    if (tagLoadError || activeTagPreset !== preset || get("character_preset")?.value !== preset) {
-                        status.textContent = tagLoadError ? `JSONの読み込み失敗：${tagLoadError}` : "プリセットが変更されました。再度生成してください。";
-                        draw();
-                        return;
+                const slotsToCheck = personMode === "2人用" ? ["a", "b"] : ["single"];
+                for (const sk of slotsToCheck) {
+                    const sl = tagSlots[sk];
+                    const preset = String(get(sl.widget)?.value ?? "None");
+                    if (preset !== "None") {
+                        await loadCharacterTags(false, sk);
+                        if (sl.error || sl.activePreset !== preset || get(sl.widget)?.value !== preset) {
+                            status.textContent = sl.error ? `JSONの読み込み失敗：${sl.error}` : "プリセットが変更されました。再度生成してください。";
+                            draw();
+                            return;
+                        }
                     }
                 }
                 if (generationPending || mode !== "llm") return;
@@ -520,6 +682,8 @@ app.registerExtension({
                     if (!positive) throw new Error("生成されたポジティブプロンプトが空です。");
                     set("scene_translation_source", data.scene_translation_source || "", false);
                     set("scene_translation_text", data.scene_translation_text || "", false);
+                    set("duo_translation_source", data.duo_translation_source || "", false);
+                    set("duo_translation_json", data.duo_translation_json || "{}", false);
                     set("manual_prompt_override", !!get("convert_all_to_natural")?.value, false);
                     set("final_positive_prompt", positive, false);
                     set("lock_final_prompt", true, false);
@@ -540,15 +704,17 @@ app.registerExtension({
             };
             const draw = () => {
                 refreshUsed = null;
-                modeBar.replaceChildren(); tabBar.replaceChildren(); body.replaceChildren();
+                modeBar.replaceChildren(); subModeBar.replaceChildren(); tabBar.replaceChildren(); body.replaceChildren();
                 body.classList.toggle("ad5-normal", mode === "normal");
+                subModeBar.style.display = mode === "llm" ? "flex" : "none";
                 for (const [value,label] of [["llm","LLMモード"],["normal","通常モード"]]) {
                     const row = make("label"); if (mode === value) row.classList.add("selected");
                     const radio = make("input"); radio.type = "radio"; radio.name = `ad5-mode-${node.id}`; radio.checked = value === mode;
                     radio.onchange = () => {
                         if (!radio.checked || mode === value) return;
                         snapshotMode();
-                        const destination = { ...modeState[value] };
+                        const destKey = value === "llm" ? activeLlmSlot() : "normal";
+                        const destination = { ...modeState[destKey] };
                         mode = value;
                         generationRevision++;
                         set("llm_provider", mode === "normal" ? "None (Raw Tag)" : lastProvider, false);
@@ -556,13 +722,38 @@ app.registerExtension({
                         set("negative_prompt", destination.negative, false);
                         set("lock_final_prompt", mode === "llm" && destination.locked, false);
                         snapshotMode();
-                        if (mode === "llm") status.textContent = modeState.llm.locked && modeState.llm.positive.trim()
+                        if (mode === "llm") status.textContent = destination.locked && destination.positive.trim()
                             ? "前回の生成済みプロンプトを復元しました。Queueで使用できます。"
                             : "［プロンプト生成］を押して英語プロンプトを作成してください。";
                         draw();
                         refreshLivePreview();
                     };
                     row.append(radio,document.createTextNode(label)); modeBar.appendChild(row);
+                }
+                if (mode === "llm") {
+                    for (const [pVal, pLabel] of [["1人用", "1人用"], ["2人用", "2人用"]]) {
+                        const row = make("label"); if (personMode === pVal) row.classList.add("selected");
+                        const radio = make("input"); radio.type = "radio"; radio.name = `ad5-person-mode-${node.id}`; radio.checked = personMode === pVal;
+                        radio.onchange = () => {
+                            if (!radio.checked || personMode === pVal) return;
+                            snapshotMode();
+                            personMode = pVal;
+                            set("person_mode", personMode, false);
+                            const destination = { ...modeState[activeLlmSlot()] };
+                            generationRevision++;
+                            set("final_positive_prompt", destination.positive, false);
+                            set("negative_prompt", destination.negative, false);
+                            set("lock_final_prompt", destination.locked, false);
+                            snapshotMode();
+                            status.textContent = destination.locked && destination.positive.trim()
+                                ? `${personMode}の前回プロンプトを復元しました。`
+                                : `［${personMode}］に切り替えました。［プロンプト生成］で作成してください。`;
+                            draw();
+                            refreshLivePreview();
+                        };
+                        row.append(radio, document.createTextNode(pLabel));
+                        subModeBar.appendChild(row);
+                    }
                 }
                 if (mode === "normal") {
                     body.appendChild(Object.assign(make("div","通常プロンプト"),{className:"ad5-heading"}));
@@ -577,19 +768,20 @@ app.registerExtension({
                         b.onclick = () => { currentTab = name; draw(); };
                         tabBar.appendChild(b);
                     }
-                    if (currentTab === "考案") {
+                    if (currentTab === "考案" && personMode === "1人用") {
                         const presets = get("character_preset")?.options?.values || ["None"];
                         const presetSelect = choice("character_preset","キャラクタープリセット（JSON）",presets.map(x=>[x,x]));
                         presetSelect.onchange = () => {
-                            tagLoadSerial++;
-                            loadingTagPreset = "";
-                            activeTagPreset = "";
-                            tagLoadError = "";
-                            presetTags = [];
-                            tagScrollTop = 0;
-                            expandedCategories.clear();
+                            const sl = tagSlots.single;
+                            sl.serial++;
+                            sl.loadingPreset = "";
+                            sl.activePreset = "";
+                            sl.error = "";
+                            sl.tags = [];
+                            sl.scrollTop = 0;
+                            sl.expanded.clear();
                             set("character_preset", presetSelect.value);
-                            loadCharacterTags();
+                            loadCharacterTags(false, "single");
                             draw();
                         };
                         choice("shot_choice","ショット",SHOTS.map(x=>[x,x]));
@@ -607,7 +799,153 @@ app.registerExtension({
                             bgHint.className = "ad5-hint"; body.appendChild(bgHint);
                         }
                         textInput("scene_prompt","詳細な要望を日本語で記入",6);
-                        renderCharacterSelection();
+                        renderCharacterSelection(body, "single", false);
+                    } else if (currentTab === "考案" && personMode === "2人用") {
+                        const countOptions = get("duo_count_tag")?.options?.values || ["2girls", "1girl, 1boy", "2boys"];
+                        const topGrid = make("div");
+                        topGrid.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:7px;";
+                        const addGridChoice = (parent, wName, title, opts) => {
+                            const wrap = make("div"); wrap.className = "ad5-field";
+                            const sel = make("select");
+                            for (const [v, l] of opts) { const o = make("option", l); o.value = v; sel.appendChild(o); }
+                            sel.value = String(get(wName)?.value ?? opts[0]?.[0] ?? "");
+                            sel.onchange = () => set(wName, sel.value);
+                            wrap.append(make("label", title), sel);
+                            parent.appendChild(wrap);
+                        };
+                        addGridChoice(topGrid, "duo_count_tag", "人数指定タグ", countOptions.map(x => [x, x]));
+                        addGridChoice(topGrid, "angle_choice", "アングル", ANGLES.map(x => [x, x]));
+                        body.appendChild(topGrid);
+
+                        choice("override_target", "Injector上書き適用先（expression_override接続時）", [["キャラB", "キャラBに適用"], ["キャラA", "キャラAに適用"], ["両方", "A・B両方に適用"]]);
+
+                        const posSection = make("div"); posSection.className = "ad5-duo-card";
+                        const posHead = make("div"); posHead.className = "ad5-duo-card-head";
+                        posHead.appendChild(Object.assign(make("div", "配置：キャラクターAとBの位置関係（被り自動防止）"), { className: "ad5-character-title" }));
+                        posSection.appendChild(posHead);
+
+                        let curPosA = String(get("pos_a")?.value || DUO_POSITIONS[0]);
+                        let curPosB = String(get("pos_b")?.value || DUO_POSITIONS[1]);
+                        if (curPosA === curPosB) {
+                            curPosB = DUO_POSITIONS.find(p => p !== curPosA) || DUO_POSITIONS[1];
+                            set("pos_b", curPosB, false);
+                        }
+
+                        const posGrid = make("div"); posGrid.className = "ad5-pos-grid";
+                        const wrapA = make("div"); wrapA.className = "ad5-field";
+                        const selPosA = make("select");
+                        const wrapB = make("div"); wrapB.className = "ad5-field";
+                        const selPosB = make("select");
+
+                        const syncPosOptions = () => {
+                            const valA = String(get("pos_a")?.value || DUO_POSITIONS[0]);
+                            const valB = String(get("pos_b")?.value || DUO_POSITIONS[1]);
+                            selPosA.replaceChildren();
+                            selPosB.replaceChildren();
+                            for (const pos of DUO_POSITIONS) {
+                                const optA = make("option", pos === valB ? `${pos}（B選択中）` : pos);
+                                optA.value = pos;
+                                optA.disabled = (pos === valB);
+                                selPosA.appendChild(optA);
+
+                                const optB = make("option", pos === valA ? `${pos}（A選択中）` : pos);
+                                optB.value = pos;
+                                optB.disabled = (pos === valA);
+                                selPosB.appendChild(optB);
+                            }
+                            selPosA.value = valA;
+                            selPosB.value = valB;
+                        };
+                        syncPosOptions();
+
+                        selPosA.onchange = () => {
+                            if (selPosA.value === get("pos_b")?.value) return;
+                            set("pos_a", selPosA.value);
+                            syncPosOptions();
+                        };
+                        selPosB.onchange = () => {
+                            if (selPosB.value === get("pos_a")?.value) return;
+                            set("pos_b", selPosB.value);
+                            syncPosOptions();
+                        };
+
+                        const swapBtn = make("button", "⇄ 入替");
+                        swapBtn.type = "button";
+                        swapBtn.className = "ad5-swap-btn";
+                        swapBtn.title = "キャラAとキャラBの配置を入れ替えます";
+                        swapBtn.onclick = () => {
+                            const prevA = String(get("pos_a")?.value || DUO_POSITIONS[0]);
+                            const prevB = String(get("pos_b")?.value || DUO_POSITIONS[1]);
+                            set("pos_a", prevB, false);
+                            set("pos_b", prevA, true);
+                            syncPosOptions();
+                        };
+
+                        wrapA.append(make("label", "キャラAの位置"), selPosA);
+                        wrapB.append(make("label", "キャラBの位置"), selPosB);
+                        posGrid.append(wrapA, swapBtn, wrapB);
+                        posSection.appendChild(posGrid);
+                        body.appendChild(posSection);
+
+                        const presetsList = get("character_preset")?.options?.values || ["None"];
+                        const renderDuoCharCard = (slotKey, badgeText, badgeClass, presetWidget, shotWidget, actionWidget, actionLabel) => {
+                            const card = make("div"); card.className = "ad5-duo-card";
+                            const head = make("div"); head.className = "ad5-duo-card-head";
+                            const badge = make("div", badgeText); badge.className = `ad5-duo-badge ${badgeClass}`;
+                            head.appendChild(badge);
+                            card.appendChild(head);
+
+                            const rowGrid = make("div");
+                            rowGrid.style.cssText = "display:grid;grid-template-columns:1.3fr 1fr;gap:7px;";
+
+                            const pWrap = make("div"); pWrap.className = "ad5-field";
+                            const pSel = make("select");
+                            for (const x of presetsList) { const o = make("option", x); o.value = x; pSel.appendChild(o); }
+                            pSel.value = String(get(presetWidget)?.value ?? "None");
+                            pSel.onchange = () => {
+                                const sl = tagSlots[slotKey];
+                                sl.serial++;
+                                sl.loadingPreset = "";
+                                sl.activePreset = "";
+                                sl.error = "";
+                                sl.tags = [];
+                                sl.scrollTop = 0;
+                                sl.expanded.clear();
+                                set(presetWidget, pSel.value);
+                                loadCharacterTags(false, slotKey);
+                                draw();
+                            };
+                            pWrap.append(make("label", "プリセット（JSON）"), pSel);
+
+                            const sWrap = make("div"); sWrap.className = "ad5-field";
+                            const sSel = make("select");
+                            for (const s of DUO_SHOTS) { const o = make("option", s); o.value = s; sSel.appendChild(o); }
+                            sSel.value = String(get(shotWidget)?.value ?? "指定なし");
+                            sSel.onchange = () => set(shotWidget, sSel.value);
+                            sWrap.append(make("label", "ショット"), sSel);
+
+                            rowGrid.append(pWrap, sWrap);
+                            card.appendChild(rowGrid);
+
+                            renderCharacterSelection(card, slotKey, true);
+
+                            const aWrap = make("div"); aWrap.className = "ad5-field";
+                            const aTa = make("textarea");
+                            aTa.rows = 2;
+                            aTa.placeholder = "";
+                            aTa.value = String(get(actionWidget)?.value ?? "");
+                            aTa.oninput = () => set(actionWidget, aTa.value);
+                            aWrap.append(make("label", actionLabel), aTa);
+                            card.appendChild(aWrap);
+
+                            body.appendChild(card);
+                        };
+
+                        renderDuoCharCard("a", "キャラクターA", "", "character_preset_a", "shot_choice_a", "action_a", "キャラAの行動・動作（日本語）");
+                        renderDuoCharCard("b", "キャラクターB", "b", "character_preset_b", "shot_choice_b", "action_b", "キャラBの行動・動作（日本語）");
+
+                        textInput("common_tags", "共通タグ（2人に共通する特徴・服装・構図タグを英語で入力）", 2,);
+                        textInput("scene_prompt", "詳細な要望を日本語で記入（共通シチュエーション・背景）", 4);
                     } else if (currentTab === "プロンプト") {
                         textInput("quality_prompt","品質・スタイル",3);
                         const negatives = get("negative_preset")?.options?.values || ["None"];
@@ -615,6 +953,7 @@ app.registerExtension({
                         textInput("negative_prompt","ネガティブプロンプト",3);
                         const generatedField = textInput("final_positive_prompt","生成ポジティブ（編集可能）",7);
                         generatedField.dataset.animaGeneratedPositive = "true";
+                        generatedField.previousElementSibling?.classList.add("ad5-label-green");
                         const button = make("button", generationPending ? "プロンプト生成中…" : "プロンプト生成");
                         button.className = "ad5-button";
                         button.disabled = generationPending;
@@ -626,7 +965,7 @@ app.registerExtension({
                         refreshUsed = () => { updatePos(); updateNeg(); };
                     } else {
                         choice("llm_provider","LLMプロバイダー",[["Ollama (Local)","Ollama (Local)"],["Gemini (Cloud)","Gemini (Cloud)"],["ChatGPT (OpenAI)","OpenAI"]]);
-                        textInput("llm_model","モデル名");
+                        presetField(textInput("llm_model","モデル名"), "models");
                         textInput("llm_api_key","APIキー（クラウド利用時のみ）");
                         choice("creative_mode","演出の自由度",[["オフ","忠実"],["控えめ (光・空気感)","控えめ"],["リッチ (小物・情景追加)","自由"]]);
                         const row = make("label"); row.className = "ad5-check";
@@ -635,10 +974,15 @@ app.registerExtension({
                         row.append(check,document.createTextNode("全体を自然言語に変換する")); body.appendChild(row);
                     }
                 }
-                if (mode === "llm" && get("character_preset")?.value !== "None" &&
-                    activeTagPreset !== get("character_preset")?.value &&
-                    loadingTagPreset !== get("character_preset")?.value) {
-                    queueMicrotask(() => loadCharacterTags());
+                if (mode === "llm") {
+                    const activeSlots = personMode === "2人用" ? ["a", "b"] : ["single"];
+                    for (const sk of activeSlots) {
+                        const sl = tagSlots[sk];
+                        const pVal = get(sl.widget)?.value;
+                        if (pVal && pVal !== "None" && sl.activePreset !== pVal && sl.loadingPreset !== pVal) {
+                            queueMicrotask(() => loadCharacterTags(false, sk));
+                        }
+                    }
                 }
                 node.setDirtyCanvas?.(true,true);
             };
@@ -673,18 +1017,21 @@ app.registerExtension({
             node._animaDirectorSnapshot = snapshotMode;
             node._animaDirectorHydrate = hydrateModeState;
             node._animaDirectorDraw = () => {
-                const configuredPreset = String(get("character_preset")?.value ?? "None");
-                if (configuredPreset !== activeTagPreset && configuredPreset !== loadingTagPreset) {
-                    tagLoadSerial++;
-                    loadingTagPreset = "";
-                    activeTagPreset = "";
-                    tagLoadError = "";
-                    presetTags = [];
+                for (const sl of Object.values(tagSlots)) {
+                    const configuredPreset = String(get(sl.widget)?.value ?? "None");
+                    if (configuredPreset !== sl.activePreset && configuredPreset !== sl.loadingPreset) {
+                        sl.serial++;
+                        sl.loadingPreset = "";
+                        sl.activePreset = "";
+                        sl.error = "";
+                        sl.tags = [];
+                    }
                 }
                 if (!generationPending) {
                     const currentProvider = get("llm_provider")?.value;
                     mode = currentProvider === "None (Raw Tag)" ? "normal" : "llm";
                     if (mode === "llm") lastProvider = currentProvider;
+                    personMode = get("person_mode")?.value === "2人用" ? "2人用" : "1人用";
                 }
                 draw();
             };
