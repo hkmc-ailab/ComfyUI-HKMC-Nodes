@@ -255,7 +255,8 @@ class AnimaPromptDirector:
                     with open(txt_path, "r", encoding="utf-8") as f:
                         lines = [line.strip() for line in f.readlines() if line.strip() and not line.strip().startswith("#")]
                         loaded_text = ", ".join(lines)
-                        print(f"[AnimaPromptDirector] Loaded Wildcard: __{filename}__ from {txt_path}")
+                        if not getattr(self, "_is_live_preview", False):
+                            print(f"[AnimaPromptDirector] Loaded Wildcard: __{filename}__ from {txt_path}")
                         return loaded_text
                 except Exception as e:
                     print(f"[AnimaPromptDirector] Error loading wildcard file '{txt_path}': {e}")
@@ -700,6 +701,7 @@ class AnimaPromptDirector:
                           action_a="", action_b="", common_tags="",
                           override_target="キャラB", duo_translation_source="", duo_translation_json="{}"):
 
+        self._is_live_preview = bool(live_preview)
         enable_director = True
         enable_negative = True
         is_duo = (person_mode == "2人用" and llm_provider != "None (Raw Tag)")
@@ -811,7 +813,8 @@ class AnimaPromptDirector:
                         content = f.read().strip()
                         if content:
                             neg_parts.append(content)
-                            print(f"[AnimaPromptDirector] Loaded Negative Preset: {target_neg}")
+                            if not live_preview:
+                                print(f"[AnimaPromptDirector] Loaded Negative Preset: {target_neg}")
 
             if negative_prompt.strip():
                 resolved_neg = self.resolve_wildcards(negative_prompt.strip())
@@ -1099,7 +1102,6 @@ async def anima_generate_prompt(request):
         if not isinstance(payload, dict):
             return web.json_response({"error": "Invalid request"}, status=400)
         request_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(payload.get("request_id", "")))[:48] or "no-id"
-        print(f"[AnimaPromptDirector] Preview start: request_id={request_id}")
         definitions = AnimaPromptDirector.INPUT_TYPES()["required"]
         values = {}
         for name, spec in definitions.items():
@@ -1135,7 +1137,6 @@ async def anima_generate_prompt(request):
                     director._scene_needs_translation,
                     director._duo_translation_source, director._duo_translation_json)
         positive, negative, source, translated, stale, duo_src, duo_json = await asyncio.to_thread(generate)
-        print(f"[AnimaPromptDirector] Preview complete: request_id={request_id}, positive_characters={len(positive)}")
         return web.json_response({"positive": positive, "negative": negative, "request_id": request_id,
                                   "scene_translation_source": source, "scene_translation_text": translated,
                                   "scene_needs_translation": stale,
