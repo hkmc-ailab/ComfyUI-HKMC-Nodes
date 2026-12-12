@@ -143,8 +143,8 @@ app.registerExtension({
             const list = el("div", "flex:1;min-height:0;overflow:auto;border:1px solid #343b46;border-radius:6px;padding:5px;box-sizing:border-box;background:#191c22;");
             const footer = el("div", "display:flex;flex:0 0 auto;gap:6px;");
             const save = el("button", buttonCss + "flex:1;background:#176196;color:white;border-color:#3285c0;font-weight:600;", "プリセットを保存");
-            const jsonBtn = el("button", buttonCss, "JSON表示");
-            footer.append(save, jsonBtn);
+            const promptBtn = el("button", buttonCss, "プロンプト表示");
+            footer.append(save, promptBtn);
             pages.review.append(toolbar, notice, list, footer);
 
             const llmLabel = (title, control) => {
@@ -427,15 +427,48 @@ app.registerExtension({
                     runClassifyBtn.textContent = "分類を実行";
                 }
             };
-            jsonBtn.onclick = () => {
+            promptBtn.onclick = () => {
                 try {
-                    const raw = currentJSON();
-                    const panel = el("textarea", fieldCss + "flex:1;min-height:0;resize:none;font-family:Consolas,monospace;");
-                    panel.value = raw;
+                    if (!data || !Array.isArray(data.tags)) throw Error("分類結果がありません。先に分類を実行するか、JSONを読み込んでください");
+                    const flatPrompt = data.tags
+                        .map(t => String(t.text ?? "").replace(/[\r\n]+/g, " ").trim())
+                        .filter(Boolean)
+                        .join(", ");
+                    const topBar = el("div", "display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 auto;");
+                    const copyBtn = el("button", buttonCss + "background:#176196;color:white;border-color:#3285c0;font-weight:600;padding:4px 10px;", "📋コピー");
+                    copyBtn.onclick = async () => {
+                        try {
+                            if (navigator.clipboard?.writeText) {
+                                await navigator.clipboard.writeText(flatPrompt);
+                            } else {
+                                panel.focus();
+                                panel.select();
+                                document.execCommand("copy");
+                            }
+                            const orig = copyBtn.textContent;
+                            copyBtn.textContent = "✓ コピー完了";
+                            copyBtn.style.background = "#1e7a4c";
+                            copyBtn.style.borderColor = "#38a169";
+                            setTimeout(() => {
+                                if (copyBtn.isConnected) {
+                                    copyBtn.textContent = orig;
+                                    copyBtn.style.background = "#176196";
+                                    copyBtn.style.borderColor = "#3285c0";
+                                }
+                            }, 1500);
+                        } catch (_) {
+                            panel.focus();
+                            panel.select();
+                            document.execCommand("copy");
+                        }
+                    };
+                    topBar.append(label("現在のプロンプト（カンマ区切り・読み取り専用）"), copyBtn);
+                    const panel = el("textarea", fieldCss + "flex:1;min-height:0;resize:none;font-family:Consolas,monospace;line-height:1.6;");
+                    panel.value = flatPrompt;
                     const dialog = el("div", "position:absolute;inset:40px 10px 10px;background:#171b22;border:1px solid #64758c;border-radius:6px;padding:9px;display:flex;flex-direction:column;gap:7px;z-index:20;box-sizing:border-box;");
                     const close = el("button", buttonCss, "閉じる");
                     close.onclick = () => dialog.remove();
-                    dialog.append(label("現在の分類JSON（コピー用・読み取り専用）"), panel, close);
+                    dialog.append(topBar, panel, close);
                     panel.readOnly = true;
                     root.appendChild(dialog);
                     root.style.position = "relative";
