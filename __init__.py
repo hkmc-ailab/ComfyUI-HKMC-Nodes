@@ -28,6 +28,14 @@ from .hkmc_status_bomb import HKMCMasterBombSwitch, HKMCChildBombGate
 from .hkmc_stream_av_to_latent import HKMC_H3StreamLiveExtensionAVToLatent
 from .h3_design_director import H3DesignDirector
 from .h3_hub_nodes import H3SeedHub, H3LatentLoader, H3LatentCacher
+from .hkmc_image_manager import (
+    HKMCImageManager,
+    OmniLatentRelay,
+    OmniLatentSwitch,
+)
+from .hkmc_status_bomb_v2 import HKMCMasterBombSwitchV2, HKMCChildBombGateV2
+from .hkmc_pipe import ToHKMCPipe, FromHKMCPipe
+from .omni_prompt_director import OmniPromptDirector
 
 NODE_CLASS_MAPPINGS = {
     "AnimaPromptDirector": AnimaPromptDirector,
@@ -55,6 +63,14 @@ NODE_CLASS_MAPPINGS = {
     "H3SeedHub": H3SeedHub,
     "H3LatentLoader": H3LatentLoader,
     "H3LatentCacher": H3LatentCacher,
+    "HKMCImageManager": HKMCImageManager,
+    "OmniLatentRelay": OmniLatentRelay,
+    "OmniLatentSwitch": OmniLatentSwitch,
+    "ToHKMCPipe": ToHKMCPipe,
+    "FromHKMCPipe": FromHKMCPipe,
+    "OmniPromptDirector": OmniPromptDirector,
+    "HKMCMasterBombSwitchV2": HKMCMasterBombSwitchV2,
+    "HKMCChildBombGateV2": HKMCChildBombGateV2,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -83,6 +99,14 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "H3SeedHub": "H3 Seed Hub (Seed一括分配)",
     "H3LatentLoader": "H3 Latent Loader (自動復元)",
     "H3LatentCacher": "H3 Latent Cacher (自動保存)",
+    "HKMCImageManager": "HKMC-ImageManager",
+    "OmniLatentRelay": "Omni Latent Relay",
+    "OmniLatentSwitch": "Omni Latent Switch",
+    "ToHKMCPipe": "To HKMC Pipe",
+    "FromHKMCPipe": "From HKMC Pipe",
+    "OmniPromptDirector": "Omni Prompt Director",
+    "HKMCMasterBombSwitchV2": "HKMC Master Switch v2",
+    "HKMCChildBombGateV2": "HKMC Child Bomb v2",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
