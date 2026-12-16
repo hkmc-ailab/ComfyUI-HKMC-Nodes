@@ -1320,7 +1320,7 @@ app.registerExtension({
             const runUpscaleBtn = document.createElement("button");
             runUpscaleBtn.type = "button";
             runUpscaleBtn.className = "him-btn upscale";
-            runUpscaleBtn.textContent = "選択中の画像で実行";
+            runUpscaleBtn.textContent = "選択中の画像でアップスケール等を実行";
 
             const restoreAfterUpscale = () => {
                 setWidget("upscale_mode", false, true);
