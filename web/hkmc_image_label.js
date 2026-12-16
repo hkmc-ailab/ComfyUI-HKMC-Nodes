@@ -51,6 +51,7 @@ class HKMCImageLabel extends LiteGraph.LGraphNode {
             ...(this.properties || {}),
             image: null,
             opacity: 1,
+            alwaysOnTop: true,
         };
         this._imageElement = null;
         this._loadToken = 0;
@@ -66,6 +67,7 @@ class HKMCImageLabel extends LiteGraph.LGraphNode {
         this.bgcolor = "transparent";
         if (!this.properties) this.properties = {};
         this.properties.opacity = clamp(this.properties.opacity ?? 1, 0, 1);
+        this.properties.alwaysOnTop = Boolean(this.properties.alwaysOnTop ?? true);
         this.loadStoredImage(false);
     }
 
@@ -397,16 +399,29 @@ class HKMCImageLabel extends LiteGraph.LGraphNode {
                 },
             },
             {
+                content: `${this.properties.alwaysOnTop ? "☑" : "☐"} 常に前面に表示`,
+                callback: () => {
+                    this.properties.alwaysOnTop = !this.properties.alwaysOnTop;
+                    markChanged(this);
+                },
+            },
+            {
                 content: "⬇ 背面へ移動",
                 callback: () => {
-                    const nodes = this.graph?._nodes;
-                    if (!Array.isArray(nodes)) return;
-                    const index = nodes.indexOf(this);
-                    if (index > 0) {
-                        nodes.splice(index, 1);
-                        nodes.unshift(this);
-                        markChanged(this);
+                    this.properties.alwaysOnTop = false;
+                    if (canvas && typeof canvas.sendToBack === "function") {
+                        canvas.sendToBack(this);
+                    } else {
+                        const nodes = this.graph?._nodes;
+                        if (Array.isArray(nodes)) {
+                            const index = nodes.indexOf(this);
+                            if (index > 0) {
+                                nodes.splice(index, 1);
+                                nodes.unshift(this);
+                            }
+                        }
                     }
+                    markChanged(this);
                 },
             },
             {
@@ -430,14 +445,44 @@ HKMCImageLabel.title_mode = LiteGraph.NO_TITLE;
 HKMCImageLabel.collapsable = false;
 HKMCImageLabel.category = "HKMC";
 
+const foregroundHookInstalled = new WeakSet();
+
+function installForegroundHook(canvas) {
+    if (!canvas || foregroundHookInstalled.has(canvas)) return;
+
+    const previousForeground = canvas.onDrawForeground;
+    canvas.onDrawForeground = function (ctx, visibleArea) {
+        if (typeof previousForeground === "function") {
+            previousForeground.call(this, ctx, visibleArea);
+        }
+
+        const nodes = this.graph?._nodes;
+        if (!Array.isArray(nodes)) return;
+
+        for (const node of nodes) {
+            if (!(node instanceof HKMCImageLabel) || !node.properties?.alwaysOnTop) continue;
+            ctx.save();
+            ctx.translate(node.pos[0], node.pos[1]);
+            node.drawImageOnly(ctx, this);
+            ctx.restore();
+        }
+    };
+
+    foregroundHookInstalled.add(canvas);
+}
+
 app.registerExtension({
     name: "HKMC.ImageLabel",
     registerCustomNodes() {
-        if (LiteGraph.registered_node_types?.[NODE_TYPE]) return;
-        LiteGraph.registerNodeType(NODE_TYPE, HKMCImageLabel);
+        if (!LiteGraph.registered_node_types?.[NODE_TYPE]) {
+            LiteGraph.registerNodeType(NODE_TYPE, HKMCImageLabel);
+        }
+
         const originalDrawNode = LGraphCanvas.prototype.drawNode;
         LGraphCanvas.prototype.drawNode = function (node, ctx) {
             if (node instanceof HKMCImageLabel) {
+                installForegroundHook(this);
+                if (node.properties?.alwaysOnTop) return;
                 node.drawImageOnly(ctx, this);
                 return;
             }
