@@ -1324,20 +1324,23 @@ app.registerExtension({
 
                     const rightGroup = make("div", undefined, "opd-heading-right");
 
-                    const visBtn = make("button", "ヴィジュアルモード選択", "opd-btn");
-                    visBtn.onclick = () => {
-                        const listForModal = visualItems && visualItems.length
-                            ? visualItems
-                            : (fallbackToLora ? availableModels.lora_items : []);
-                        const pKind = (visualItems && visualItems.length) ? previewKind : "loras";
-                        openVisualModelModal(sectionKey, titleText, listForModal, pKind);
-                    };
-
                     const foldBtn = make("button", isCollapsed ? "▼" : "▲", "opd-fold-btn");
                     foldBtn.title = isCollapsed ? "開く" : "閉じる";
                     foldBtn.onclick = onToggleCollapse;
 
-                    rightGroup.append(visBtn, foldBtn);
+                    if (!isCollapsed) {
+                        const visBtn = make("button", "ヴィジュアルモード選択", "opd-btn");
+                        visBtn.onclick = () => {
+                            const listForModal = visualItems && visualItems.length
+                                ? visualItems
+                                : (fallbackToLora ? availableModels.lora_items : []);
+                            const pKind = (visualItems && visualItems.length) ? previewKind : "loras";
+                            openVisualModelModal(sectionKey, titleText, listForModal, pKind);
+                        };
+                        rightGroup.appendChild(visBtn);
+                    }
+
+                    rightGroup.appendChild(foldBtn);
                     head.appendChild(rightGroup);
                     card.appendChild(head);
 
