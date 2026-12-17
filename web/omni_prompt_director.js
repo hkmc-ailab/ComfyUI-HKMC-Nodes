@@ -108,6 +108,66 @@ function applyLoraLycorisTabStyle(btn, isSelected) {
     btn.style.color = palette.text;
 }
 
+
+function splitPromptToTags(prompt) {
+    return String(prompt || "")
+        .split(/,(?![^()]*\))/)
+        .map(tag => tag.trim())
+        .filter(tag => tag);
+}
+
+function parseWeightedTag(tag) {
+    const match = String(tag).match(/^\((.*):([0-9.]+)\)$/);
+    if (match) {
+        return {
+            base: match[1],
+            weight: parseFloat(match[2])
+        };
+    }
+    return {
+        base: String(tag).replace(/^\((.*)\)$/, "$1"),
+        weight: 1.0
+    };
+}
+
+function buildWeightedTag(base, weight) {
+    weight = Math.round(weight * 10) / 10;
+    if (weight === 1.0) {
+        return base;
+    }
+    return `(${base}:${weight.toFixed(1)})`;
+}
+
+function stripAllParens(tag) {
+    let result = String(tag || "").trim();
+    while (result.startsWith("(") && result.endsWith(")")) {
+        result = result.slice(1, -1).trim();
+    }
+    return result;
+}
+
+function applyEmphasisToTag(tag, action) {
+    if (!tag) return tag;
+    if (action === "+") {
+        const parsed = parseWeightedTag(tag);
+        return buildWeightedTag(parsed.base, parsed.weight + 0.1);
+    }
+    if (action === "-") {
+        const parsed = parseWeightedTag(tag);
+        return buildWeightedTag(parsed.base, parsed.weight - 0.1);
+    }
+    if (action === "(+)") {
+        return `(${tag})`;
+    }
+    if (action === "(-)") {
+        if (/^\(.+:[0-9.]+\)$/.test(tag)) {
+            return tag;
+        }
+        return String(tag).replace(/^\((.*)\)$/, "$1");
+    }
+    return tag;
+}
+
 function installOmniDirectorStyles() {
     if (document.getElementById("omni-prompt-director-styles-v5")) return;
     const style = document.createElement("style");
@@ -228,6 +288,28 @@ function installOmniDirectorStyles() {
         .opd-manage-exec { width:100%;padding:11px 14px;background:#8b3a42;border:1px solid #b5545e;border-radius:8px;color:#ffffff;font-size:12px;font-weight:700;cursor:pointer;transition:background 0.12s; }
         .opd-manage-exec:hover:not(:disabled) { background:#a3444d;border-color:#cf6872; }
         .opd-manage-exec:disabled { opacity:0.45;cursor:not-allowed; }
+
+        .opd-field-head { display:flex;align-items:center;justify-content:flex-start;gap:2em;flex-wrap:wrap; }
+        .opd-field-head>label { font-size:10px;font-weight:700;color:#aeb7c2;margin:0; }
+        .opd-mode-radios { display:inline-flex;align-items:center;gap:10px; }
+        .opd-mode-radio { display:inline-flex;align-items:center;gap:4px;font-size:10px;font-weight:600;color:#9aa5b4;cursor:pointer;user-select:none; }
+        .opd-mode-radio.active { color:#ffffff; }
+        .opd-mode-radio input[type="radio"] { width:auto;margin:0;accent-color:#1987d0;cursor:pointer; }
+
+        .opd-block-box { display:flex;flex-direction:column;background:#08090c;border:1px solid #353b47;border-radius:7px;min-height:84px;box-sizing:border-box;overflow:hidden; }
+        .opd-block-toolbar { display:flex;align-items:center;gap:4px;padding:5px 7px;background:#11141a;border-bottom:1px solid #2b313d;flex-shrink:0; }
+        .opd-emp-btn { background:#181c24;color:#cbd5e1;border:1px solid #343c4b;border-radius:5px;padding:3px 9px;font-size:11px;font-weight:700;font-family:Consolas,monospace;cursor:pointer;line-height:1.3;transition:background 0.1s,border-color 0.1s,color 0.1s; }
+        .opd-emp-btn:hover:not(:disabled) { background:#252c3a;border-color:#6396c8;color:#ffffff; }
+        .opd-emp-btn:disabled { opacity:0.4;cursor:not-allowed; }
+        .opd-tag-chips { display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:8px; }
+
+        .opd-tag-chips { display:flex;flex-wrap:wrap;gap:5px;align-items:center; }
+        .opd-tag-chip { display:inline-flex;align-items:center;gap:5px;padding:4px 7px;background:#161920;border:1px solid #374151;border-radius:6px;color:#e5e7eb;font:10.5px/1.3 Consolas,monospace;cursor:grab;user-select:none; }
+        .opd-tag-chip:active { cursor:grabbing; }
+        .opd-tag-chip.selected { background:#183247;border-color:#38bdf8;color:#ffffff;box-shadow:0 0 0 1px rgba(56,189,248,0.35); }
+        .opd-tag-chip.dragging { opacity:0.45; }
+        .opd-tag-del { display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:4px;color:#9ca3af;font-size:11px;font-weight:700;cursor:pointer; }
+        .opd-tag-del:hover { background:#7f1d1d;color:#fecaca; }
     `;
     document.head.appendChild(style);
 }
@@ -345,6 +427,11 @@ app.registerExtension({
                 llm: true,
                 normal: true,
                 stacker: true
+            };
+
+            const promptFieldModes = {
+                final_positive_prompt: "B",
+                negative_prompt: "B",
             };
 
             const tagSlots = {
@@ -519,6 +606,240 @@ app.registerExtension({
                 update();
                 addField(parent, title, e);
                 return update;
+            };
+
+            const modePromptField = (name, title, rows = 4, hint = "", parent = body, labelClass = "", extraAttrs = null) => {
+                const wrap = make("div", undefined, "opd-field");
+                const head = make("div", undefined, "opd-field-head");
+                const lbl = make("label", title);
+                if (labelClass) lbl.classList.add(labelClass);
+
+                const radioGroup = make("div", undefined, "opd-mode-radios");
+                const curMode = promptFieldModes[name] === "A" ? "A" : "B";
+                const radioName = `opd-pmode-${node.id}-${name}-${topTab}`;
+
+                const modeOptions = [
+                    { code: "A", label: "テキスト" },
+                    { code: "B", label: "タグブロック" },
+                ];
+                for (const { code: mVal, label: mLabel } of modeOptions) {
+                    const rLbl = make("label", undefined, `opd-mode-radio${curMode === mVal ? " active" : ""}`);
+                    const rInp = document.createElement("input");
+                    rInp.type = "radio";
+                    rInp.name = radioName;
+                    rInp.checked = curMode === mVal;
+                    rInp.onchange = () => {
+                        if (!rInp.checked) return;
+                        promptFieldModes[name] = mVal;
+                        draw();
+                    };
+                    rLbl.append(rInp, document.createTextNode(mLabel));
+                    radioGroup.appendChild(rLbl);
+                }
+
+                head.append(lbl, radioGroup);
+                wrap.appendChild(head);
+
+                const ta = make("textarea");
+                ta.rows = rows;
+                ta.value = String(get(name)?.value ?? "");
+                if (extraAttrs && typeof extraAttrs === "object") {
+                    for (const [k, v] of Object.entries(extraAttrs)) {
+                        ta.setAttribute(k, String(v));
+                    }
+                }
+
+                if (curMode === "A") {
+                    ta.oninput = () => set(name, ta.value);
+                    wrap.appendChild(ta);
+                } else {
+                    ta.style.display = "none";
+                    ta.oninput = () => set(name, ta.value);
+                    wrap.appendChild(ta);
+
+                    let selectedIndices = [];
+                    let dragIdx = null;
+
+                    const box = make("div", undefined, "opd-block-box");
+                    const toolbar = make("div", undefined, "opd-block-toolbar");
+
+                    const empActions = [
+                        { act: "+", label: "+" },
+                        { act: "-", label: "-" },
+                        { act: "(+)", label: "(+)" },
+                        { act: "(-)", label: "(-)" },
+                        { act: "group", label: "( )" },
+                    ];
+
+                    const empButtons = [];
+
+                    const syncToolbarState = () => {
+                        const hasSelection = selectedIndices.length > 0;
+                        for (const b of empButtons) {
+                            b.disabled = !hasSelection;
+                        }
+                    };
+
+                    const applyGroupOrEmphasis = (action) => {
+                        let tags = splitPromptToTags(String(get(name)?.value ?? ""));
+                        if (selectedIndices.length === 0) return;
+
+                        const sorted = selectedIndices
+                            .filter(i => i >= 0 && i < tags.length)
+                            .sort((a, b) => a - b);
+                        if (sorted.length === 0) return;
+
+                        if (action === "group") {
+                            const minIndex = sorted[0];
+                            const groupIndex = sorted.find(index => {
+                                const tag = tags[index];
+                                return tag.startsWith("(") && tag.endsWith(")") && /,/.test(stripAllParens(tag));
+                            });
+
+                            if (groupIndex !== undefined) {
+                                const inner = stripAllParens(tags[groupIndex]);
+                                const parts = inner
+                                    .split(/,(?![^()]*\))/)
+                                    .map(part => part.trim())
+                                    .filter(Boolean);
+                                tags.splice(groupIndex, 1, ...parts);
+                                selectedIndices = [];
+                            } else {
+                                if (sorted.length <= 1) {
+                                    alert("グループ化するタグを2つ以上選択してください。");
+                                    return;
+                                }
+                                const bases = sorted.map(index => parseWeightedTag(tags[index]).base);
+                                const grouped = `(${bases.join(", ")})`;
+                                tags = tags.filter((_, index) => !sorted.includes(index));
+                                tags.splice(minIndex, 0, grouped);
+                                selectedIndices = [minIndex];
+                            }
+                        } else {
+                            sorted.forEach(index => {
+                                if (!tags[index]) return;
+                                tags[index] = applyEmphasisToTag(tags[index], action);
+                            });
+                        }
+
+                        const nextText = tags.join(", ");
+                        ta.value = nextText;
+                        set(name, nextText);
+                        renderChips();
+                    };
+
+                    for (const { act, label } of empActions) {
+                        const empBtn = make("button", label, "opd-emp-btn");
+                        empBtn.onclick = (e) => {
+                            e.stopPropagation();
+                            applyGroupOrEmphasis(act);
+                        };
+                        empButtons.push(empBtn);
+                        toolbar.appendChild(empBtn);
+                    }
+
+                    const chipsWrap = make("div", undefined, "opd-tag-chips");
+
+                    const renderChips = () => {
+                        chipsWrap.replaceChildren();
+                        const currentVal = String(get(name)?.value ?? "");
+                        ta.value = currentVal;
+                        const tags = splitPromptToTags(currentVal);
+
+                        selectedIndices = selectedIndices.filter(i => i >= 0 && i < tags.length);
+                        syncToolbarState();
+
+                        if (!tags.length) {
+                            chipsWrap.appendChild(make("div", "タグがありません", "opd-hint"));
+                            return;
+                        }
+
+                        tags.forEach((tag, idx) => {
+                            const isSelected = selectedIndices.includes(idx);
+                            const chip = make("span", undefined, `opd-tag-chip${isSelected ? " selected" : ""}`);
+                            chip.draggable = true;
+
+                            const txtSpan = make("span", tag);
+                            const delSpan = make("span", "×", "opd-tag-del");
+                            delSpan.title = "削除";
+                            delSpan.onclick = (e) => {
+                                e.stopPropagation();
+                                const latestTags = splitPromptToTags(String(get(name)?.value ?? ""));
+                                latestTags.splice(idx, 1);
+                                const nextText = latestTags.join(", ");
+                                ta.value = nextText;
+                                selectedIndices = [];
+                                set(name, nextText);
+                                renderChips();
+                            };
+
+                            chip.append(txtSpan, delSpan);
+
+                            chip.onclick = (e) => {
+                                e.stopPropagation();
+                                if (selectedIndices.includes(idx)) {
+                                    selectedIndices = selectedIndices.filter(i => i !== idx);
+                                } else {
+                                    selectedIndices.push(idx);
+                                }
+                                renderChips();
+                            };
+
+                            chip.addEventListener("dragstart", (e) => {
+                                dragIdx = idx;
+                                chip.classList.add("dragging");
+                                if (e.dataTransfer) {
+                                    e.dataTransfer.effectAllowed = "move";
+                                    try { e.dataTransfer.setData("text/plain", String(idx)); } catch (_) {}
+                                }
+                            });
+
+                            chip.addEventListener("dragover", (e) => {
+                                e.preventDefault();
+                                if (dragIdx === null || dragIdx === idx) return;
+                                const latestTags = splitPromptToTags(String(get(name)?.value ?? ""));
+                                if (dragIdx < 0 || dragIdx >= latestTags.length) return;
+                                const [moved] = latestTags.splice(dragIdx, 1);
+                                latestTags.splice(idx, 0, moved);
+                                selectedIndices = [];
+                                dragIdx = idx;
+                                const nextText = latestTags.join(", ");
+                                ta.value = nextText;
+                                set(name, nextText);
+                                renderChips();
+                            });
+
+                            chip.addEventListener("drop", (e) => {
+                                e.preventDefault();
+                                dragIdx = null;
+                                renderChips();
+                            });
+
+                            chip.addEventListener("dragend", () => {
+                                dragIdx = null;
+                                renderChips();
+                            });
+
+                            chipsWrap.appendChild(chip);
+                        });
+                    };
+
+                    box.onclick = (e) => {
+                        if (!e.target.closest(".opd-tag-chip") && !e.target.closest(".opd-block-toolbar")) {
+                            selectedIndices = [];
+                            syncToolbarState();
+                            renderChips();
+                        }
+                    };
+
+                    box.append(toolbar, chipsWrap);
+                    wrap.appendChild(box);
+                    renderChips();
+                }
+
+                if (hint) wrap.appendChild(make("div", hint, "opd-hint"));
+                parent.appendChild(wrap);
+                return ta;
             };
 
             const postLlmJson = async (path, bodyObj) => {
@@ -2111,9 +2432,8 @@ app.registerExtension({
                         textInput("quality_prompt", "品質・スタイル（LoRA/LyCORISトリガー転記先）", 3, "", body, "opd-label-green");
                         const negatives = get("negative_preset")?.options?.values || ["None"];
                         choice("negative_preset", "ネガティブプリセット", negatives.map(x => [x, x]), body, "opd-label-wine");
-                        textInput("negative_prompt", "ネガティブプロンプト", 3, "", body, "opd-label-wine");
-                        const genField = textInput("final_positive_prompt", "生成ポジティブ（編集可能）", 7, "", body, "opd-label-green");
-                        genField.dataset.opdGeneratedPositive = "true";
+                        modePromptField("negative_prompt", "ネガティブプロンプト", 3, "", body, "opd-label-wine");
+                        const genField = modePromptField("final_positive_prompt", "生成ポジティブ（編集可能）", 7, "", body, "opd-label-green", { "data-opd-generated-positive": "true" });
                         const genBtn = make("button", generationPending ? "⏳ プロンプト生成中…" : "プロンプト生成", "opd-btn primary big");
                         genBtn.disabled = generationPending;
                         genBtn.onclick = generatePromptWithLLM;
@@ -2148,9 +2468,9 @@ app.registerExtension({
                     }
 
                     if (normalSubTab === "プロンプト") {
-                        textInput("final_positive_prompt", "ポジティブプロンプト", 8, "__xxx__ ワイルドカード対応", body, "opd-label-green");
+                        modePromptField("final_positive_prompt", "ポジティブプロンプト", 8, "__xxx__ ワイルドカード対応", body, "opd-label-green");
                         const uPos = readOnlyField("実際に使用したポジティブプロンプト", () => normalPositiveUsed, 4);
-                        textInput("negative_prompt", "ネガティブプロンプト", 5, "", body, "opd-label-wine");
+                        modePromptField("negative_prompt", "ネガティブプロンプト", 5, "", body, "opd-label-wine");
                         const uNeg = readOnlyField("実際に使用したネガティブプロンプト", () => normalNegativeUsed, 4);
                         refreshUsed = () => { uPos(); uNeg(); };
                     } else {
