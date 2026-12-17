@@ -109,8 +109,16 @@ function applyLoraLycorisTabStyle(btn, isSelected) {
 }
 
 
+function isSectionHeading(tag) {
+    return /^#\s*---.*---$/.test(String(tag || "").trim());
+}
+
 function splitPromptToTags(prompt) {
-    return String(prompt || "")
+    const normalized = String(prompt || "").replace(
+        /(^|\n)(#\s*---[^\r\n]*?---)(?=\r?\n|$)/g,
+        "$1$2,\n"
+    );
+    return normalized
         .split(/,(?![^()]*\))/)
         .map(tag => tag.trim())
         .filter(tag => tag);
@@ -307,6 +315,9 @@ function installOmniDirectorStyles() {
         .opd-tag-chip { display:inline-flex;align-items:center;gap:5px;padding:4px 7px;background:#161920;border:1px solid #374151;border-radius:6px;color:#e5e7eb;font:10.5px/1.3 Consolas,monospace;cursor:grab;user-select:none; }
         .opd-tag-chip:active { cursor:grabbing; }
         .opd-tag-chip.selected { background:#183247;border-color:#38bdf8;color:#ffffff;box-shadow:0 0 0 1px rgba(56,189,248,0.35); }
+        .opd-tag-chip.heading { background:#fff3bf;border:1px solid #e6c65c;color:#654f16;font-weight:700;cursor:default; }
+        .opd-tag-chip.heading .opd-tag-del { display:none; }
+        .opd-tag-heading-break { flex-basis:100%;height:0;min-height:0;margin:0;padding:0; }
         .opd-tag-chip.dragging { opacity:0.45; }
         .opd-tag-del { display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:4px;color:#9ca3af;font-size:11px;font-weight:700;cursor:pointer; }
         .opd-tag-del:hover { background:#7f1d1d;color:#fecaca; }
@@ -685,7 +696,7 @@ app.registerExtension({
                         if (selectedIndices.length === 0) return;
 
                         const sorted = selectedIndices
-                            .filter(i => i >= 0 && i < tags.length)
+                            .filter(i => i >= 0 && i < tags.length && !isSectionHeading(tags[i]))
                             .sort((a, b) => a - b);
                         if (sorted.length === 0) return;
 
@@ -746,7 +757,7 @@ app.registerExtension({
                         ta.value = currentVal;
                         const tags = splitPromptToTags(currentVal);
 
-                        selectedIndices = selectedIndices.filter(i => i >= 0 && i < tags.length);
+                        selectedIndices = selectedIndices.filter(i => i >= 0 && i < tags.length && !isSectionHeading(tags[i]));
                         syncToolbarState();
 
                         if (!tags.length) {
@@ -755,11 +766,21 @@ app.registerExtension({
                         }
 
                         tags.forEach((tag, idx) => {
-                            const isSelected = selectedIndices.includes(idx);
-                            const chip = make("span", undefined, `opd-tag-chip${isSelected ? " selected" : ""}`);
-                            chip.draggable = true;
+                            const isHeading = isSectionHeading(tag);
+                            const isSelected = !isHeading && selectedIndices.includes(idx);
+                            if (isHeading && chipsWrap.childElementCount > 0) {
+                                chipsWrap.appendChild(make("div", undefined, "opd-tag-heading-break"));
+                            }
+                            const chip = make("span", undefined, `opd-tag-chip${isHeading ? " heading" : (isSelected ? " selected" : "")}`);
+                            chip.draggable = !isHeading;
 
                             const txtSpan = make("span", tag);
+                            if (isHeading) {
+                                chip.appendChild(txtSpan);
+                                chipsWrap.appendChild(chip);
+                                return;
+                            }
+
                             const delSpan = make("span", "×", "opd-tag-del");
                             delSpan.title = "削除";
                             delSpan.onclick = (e) => {
@@ -786,6 +807,7 @@ app.registerExtension({
                             };
 
                             chip.addEventListener("dragstart", (e) => {
+                                if (isHeading) { e.preventDefault(); return; }
                                 dragIdx = idx;
                                 chip.classList.add("dragging");
                                 if (e.dataTransfer) {
@@ -796,9 +818,9 @@ app.registerExtension({
 
                             chip.addEventListener("dragover", (e) => {
                                 e.preventDefault();
-                                if (dragIdx === null || dragIdx === idx) return;
+                                if (dragIdx === null || dragIdx === idx || isSectionHeading(tag)) return;
                                 const latestTags = splitPromptToTags(String(get(name)?.value ?? ""));
-                                if (dragIdx < 0 || dragIdx >= latestTags.length) return;
+                                if (dragIdx < 0 || dragIdx >= latestTags.length || isSectionHeading(latestTags[dragIdx])) return;
                                 const [moved] = latestTags.splice(dragIdx, 1);
                                 latestTags.splice(idx, 0, moved);
                                 selectedIndices = [];
