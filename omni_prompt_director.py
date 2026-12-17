@@ -237,6 +237,133 @@ async def omni_director_model_preview(request):
     return web.FileResponse(prev, headers={"Cache-Control": "no-store"})
 
 
+_FAVORITES_FILENAME = "omni_lora_lycoris_favorites.json"
+
+
+def _get_lora_lycoris_favorites_path():
+    base_dir = _characters_dir()
+    os.makedirs(base_dir, exist_ok=True)
+    return os.path.join(base_dir, _FAVORITES_FILENAME)
+
+
+def _normalize_favorites_store(raw):
+    if not isinstance(raw, dict):
+        raw = {}
+    out = {"lycoris": {}, "loras": {}}
+    for sec in ("lycoris", "loras"):
+        sec_map = raw.get(sec, {})
+        if isinstance(sec_map, dict):
+            for fav_name, entries in sec_map.items():
+                clean_name = str(fav_name or "").strip()
+                if not clean_name or not isinstance(entries, list):
+                    continue
+                norm_entries = []
+                for idx, it in enumerate(entries):
+                    if not isinstance(it, dict):
+                        continue
+                    m_name = str(it.get("name", "")).strip()
+                    if not m_name:
+                        continue
+                    try:
+                        st_val = float(it.get("strength", 1.0))
+                    except Exception:
+                        st_val = 1.0
+                    norm_entries.append({
+                        "id": str(it.get("id") or f"{sec}_fav_{idx}"),
+                        "name": m_name,
+                        "strength": st_val,
+                        "enabled": bool(it.get("enabled", True)),
+                        "trigger": str(it.get("trigger", "") or ""),
+                    })
+                out[sec][clean_name] = norm_entries
+    return out
+
+
+def _read_lora_lycoris_favorites():
+    fp = _get_lora_lycoris_favorites_path()
+    if not os.path.isfile(fp):
+        return {"lycoris": {}, "loras": {}}
+    try:
+        with open(fp, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return _normalize_favorites_store(data)
+    except Exception:
+        return {"lycoris": {}, "loras": {}}
+
+
+def _write_lora_lycoris_favorites(store):
+    fp = _get_lora_lycoris_favorites_path()
+    norm = _normalize_favorites_store(store)
+    with open(fp, "w", encoding="utf-8") as f:
+        json.dump(norm, f, ensure_ascii=False, indent=2)
+    return norm
+
+
+@PromptServer.instance.routes.get("/omni/director/lora_favorites")
+async def omni_director_get_lora_favorites(request):
+    try:
+        store = _read_lora_lycoris_favorites()
+        return web.json_response({"success": True, "favorites": store}, headers={"Cache-Control": "no-store"})
+    except Exception as exc:
+        return web.json_response({"success": False, "error": str(exc)}, status=500)
+
+
+@PromptServer.instance.routes.post("/omni/director/lora_favorites")
+async def omni_director_post_lora_favorites(request):
+    try:
+        body = await request.json()
+        if not isinstance(body, dict):
+            return web.json_response({"success": False, "error": "不正なリクエスト形式です"}, status=400)
+
+        action = str(body.get("action", "")).strip()
+        section = str(body.get("section", "")).strip()
+        if section not in ("lycoris", "loras"):
+            return web.json_response({"success": False, "error": "section は lycoris または loras を指定してください"}, status=400)
+
+        store = _read_lora_lycoris_favorites()
+        sec_map = store[section]
+
+        if action == "save":
+            name = str(body.get("name", "")).strip()
+            if not name:
+                return web.json_response({"success": False, "error": "お気に入り名を入力してください"}, status=400)
+            items = body.get("items", [])
+            if not isinstance(items, list):
+                return web.json_response({"success": False, "error": "items が不正です"}, status=400)
+            overwrite = bool(body.get("overwrite", False))
+            if name in sec_map and not overwrite:
+                return web.json_response({"success": False, "error": "同名のお気に入りが既に存在します", "exists": True}, status=409)
+            sec_map[name] = items
+            norm = _write_lora_lycoris_favorites(store)
+            return web.json_response({"success": True, "favorites": norm, "name": name})
+
+        if action == "rename":
+            old_name = str(body.get("old_name", "")).strip()
+            new_name = str(body.get("new_name", "")).strip()
+            if not old_name or old_name not in sec_map:
+                return web.json_response({"success": False, "error": "変更元のお気に入りが見つかりません"}, status=404)
+            if not new_name:
+                return web.json_response({"success": False, "error": "新しい名前を入力してください"}, status=400)
+            if new_name != old_name and new_name in sec_map:
+                return web.json_response({"success": False, "error": "同じ名前のお気に入りが既に存在します"}, status=409)
+            if new_name != old_name:
+                sec_map[new_name] = sec_map.pop(old_name)
+            norm = _write_lora_lycoris_favorites(store)
+            return web.json_response({"success": True, "favorites": norm, "name": new_name})
+
+        if action == "delete":
+            name = str(body.get("name", "")).strip()
+            if not name or name not in sec_map:
+                return web.json_response({"success": False, "error": "削除対象のお気に入りが見つかりません"}, status=404)
+            sec_map.pop(name, None)
+            norm = _write_lora_lycoris_favorites(store)
+            return web.json_response({"success": True, "favorites": norm})
+
+        return web.json_response({"success": False, "error": "未対応の action です"}, status=400)
+    except Exception as exc:
+        return web.json_response({"success": False, "error": str(exc)}, status=400)
+
+
 class OmniPromptDirector(AnimaPromptDirector):
     """
     Anima Prompt Director / Dataset Stacker / Character Extractor を統合し、
@@ -332,7 +459,6 @@ class OmniPromptDirector(AnimaPromptDirector):
         cur_clip = clip
         loader = nodes.LoraLoader()
 
-        # 1. LyCORIS first (skip if empty or none enabled)
         for item in lycoris_items:
             if not isinstance(item, dict) or not item.get("enabled", True):
                 continue
@@ -350,7 +476,6 @@ class OmniPromptDirector(AnimaPromptDirector):
                 cur_model, cur_clip = comfy.sd.load_lora_for_models(cur_model, cur_clip, lora_sd, strength, strength)
                 print(f"[OmniPromptDirector] Applied LyCORIS: {name} (strength={strength:.2f})")
 
-        # 2. LoRAs second
         for item in lora_items:
             if not isinstance(item, dict) or not item.get("enabled", True):
                 continue
