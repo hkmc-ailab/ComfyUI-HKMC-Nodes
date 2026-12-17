@@ -218,6 +218,9 @@ function installOmniDirectorStyles() {
         .opd-btn:disabled { opacity:0.45;cursor:not-allowed; }
         .opd-btn.primary { background:#007acc;border-color:#278bd3;color:#fff; }
         .opd-btn.primary:hover:not(:disabled) { background:#1389db; }
+        .opd-btn.fav { background:#166534;border-color:#22c55e;color:#ecfdf5; }
+        .opd-btn.fav:hover:not(:disabled) { background:#15803d;border-color:#4ade80;color:#ffffff; }
+        .opd-fav-select { max-width:130px;background:#16181d;color:#e6e6e6;border:1px solid #353b47;border-radius:6px;padding:4px 6px;font-size:10px; }
         .opd-btn.danger { background:#291c20;border-color:#6e393e;color:#e57c82; }
         .opd-btn.danger:hover:not(:disabled) { background:#3d242a;border-color:#a64f56; }
         .opd-btn.big { padding:9px 12px;font-size:12px;border-radius:8px;width:100%; }
@@ -418,6 +421,8 @@ app.registerExtension({
             let previewTimer = null;
 
             let availableModels = { lycoris: [], loras: [], lycoris_items: [], lora_items: [] };
+            let loraFavorites = { lycoris: {}, loras: {} };
+            const selectedFavoriteName = { lycoris: "", loras: "" };
             let characterFilesList = [];
 
             let extSubTab = "input";
@@ -1180,11 +1185,27 @@ app.registerExtension({
                 }
             };
 
+            const loadLoraFavorites = async () => {
+                try {
+                    const res = await api.fetchApi("/omni/director/lora_favorites", { cache: "no-store" });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.success && data.favorites) {
+                            loraFavorites = {
+                                lycoris: data.favorites.lycoris || {},
+                                loras: data.favorites.loras || {},
+                            };
+                        }
+                    }
+                } catch (_) {}
+            };
+
             const loadModelsAndPresets = async () => {
                 try {
                     const [mRes] = await Promise.all([
                         api.fetchApi("/omni/director/models_list", { cache: "no-store" }),
-                        refreshCharacterPresetLists()
+                        refreshCharacterPresetLists(),
+                        loadLoraFavorites()
                     ]);
                     if (mRes.ok) availableModels = await mRes.json();
                     draw();
@@ -1329,6 +1350,162 @@ app.registerExtension({
                     foldBtn.onclick = onToggleCollapse;
 
                     if (!isCollapsed) {
+                        const favMap = loraFavorites[sectionKey] || {};
+                        const favNames = Object.keys(favMap).sort((a, b) => a.localeCompare(b, "ja"));
+                        let curFav = selectedFavoriteName[sectionKey] || "";
+                        if (curFav && !Object.prototype.hasOwnProperty.call(favMap, curFav)) {
+                            curFav = "";
+                            selectedFavoriteName[sectionKey] = "";
+                        }
+
+                        const favSel = make("select", undefined, "opd-fav-select");
+                        favSel.title = "お気に入りから呼び出し";
+                        favSel.appendChild(new Option(favNames.length ? "お気に入り選択..." : "お気に入りなし", ""));
+                        for (const fn of favNames) {
+                            favSel.appendChild(new Option(fn, fn));
+                        }
+                        favSel.value = curFav;
+                        favSel.onchange = () => {
+                            const picked = favSel.value;
+                            selectedFavoriteName[sectionKey] = picked;
+                            if (!picked || !Array.isArray(favMap[picked])) {
+                                draw();
+                                return;
+                            }
+                            const cloned = favMap[picked].map((it, idx) => ({
+                                id: `${sectionKey}_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                                name: String(it.name || ""),
+                                strength: Number.isFinite(parseFloat(it.strength)) ? parseFloat(it.strength) : 1.0,
+                                enabled: it.enabled !== false,
+                                trigger: String(it.trigger || ""),
+                            }));
+                            llState[sectionKey] = cloned;
+                            saveLoraLycorisState(llState);
+                            draw();
+                        };
+
+                        const favSaveBtn = make("button", "お気に入り登録", "opd-btn fav");
+                        favSaveBtn.title = "現在の設定をお気に入り登録";
+                        favSaveBtn.onclick = async () => {
+                            const defaultName = curFav || "";
+                            const inputName = window.prompt("お気に入り名を入力してください", defaultName);
+                            if (inputName === null) return;
+                            const cleanName = inputName.trim();
+                            if (!cleanName) {
+                                alert("お気に入り名を入力してください。");
+                                return;
+                            }
+                            const snapshot = (llState[sectionKey] || []).map((it, idx) => ({
+                                id: it.id || `${sectionKey}_${idx}`,
+                                name: String(it.name || ""),
+                                strength: Number.isFinite(parseFloat(it.strength)) ? parseFloat(it.strength) : 1.0,
+                                enabled: it.enabled !== false,
+                                trigger: String(it.trigger || ""),
+                            }));
+                            let overwrite = false;
+                            if (Object.prototype.hasOwnProperty.call(favMap, cleanName)) {
+                                if (!window.confirm(`「${cleanName}」は既に存在します。上書きしますか？`)) return;
+                                overwrite = true;
+                            }
+                            try {
+                                const res = await api.fetchApi("/omni/director/lora_favorites", {
+                                    method: "POST",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({
+                                        action: "save",
+                                        section: sectionKey,
+                                        name: cleanName,
+                                        items: snapshot,
+                                        overwrite,
+                                    }),
+                                });
+                                const data = await res.json();
+                                if (!res.ok || !data.success) {
+                                    throw new Error(data.error || `HTTP ${res.status}`);
+                                }
+                                loraFavorites = {
+                                    lycoris: data.favorites?.lycoris || loraFavorites.lycoris,
+                                    loras: data.favorites?.loras || loraFavorites.loras,
+                                };
+                                selectedFavoriteName[sectionKey] = cleanName;
+                                draw();
+                            } catch (err) {
+                                alert(`お気に入り登録エラー: ${err.message}`);
+                            }
+                        };
+
+                        rightGroup.append(favSel, favSaveBtn);
+
+                        if (curFav) {
+                            const renameBtn = make("button", "名前変更", "opd-btn");
+                            renameBtn.title = "選択中のお気に入り名を変更";
+                            renameBtn.onclick = async () => {
+                                const nextNameRaw = window.prompt("新しいお気に入り名を入力してください", curFav);
+                                if (nextNameRaw === null) return;
+                                const nextName = nextNameRaw.trim();
+                                if (!nextName) {
+                                    alert("新しい名前を入力してください。");
+                                    return;
+                                }
+                                if (nextName === curFav) return;
+                                try {
+                                    const res = await api.fetchApi("/omni/director/lora_favorites", {
+                                        method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                            action: "rename",
+                                            section: sectionKey,
+                                            old_name: curFav,
+                                            new_name: nextName,
+                                        }),
+                                    });
+                                    const data = await res.json();
+                                    if (!res.ok || !data.success) {
+                                        throw new Error(data.error || `HTTP ${res.status}`);
+                                    }
+                                    loraFavorites = {
+                                        lycoris: data.favorites?.lycoris || loraFavorites.lycoris,
+                                        loras: data.favorites?.loras || loraFavorites.loras,
+                                    };
+                                    selectedFavoriteName[sectionKey] = nextName;
+                                    draw();
+                                } catch (err) {
+                                    alert(`名前変更エラー: ${err.message}`);
+                                }
+                            };
+
+                            const delFavBtn = make("button", "削除", "opd-btn danger");
+                            delFavBtn.title = "選択中のお気に入りを削除";
+                            delFavBtn.onclick = async () => {
+                                if (!window.confirm(`お気に入り「${curFav}」を削除しますか？`)) return;
+                                try {
+                                    const res = await api.fetchApi("/omni/director/lora_favorites", {
+                                        method: "POST",
+                                        headers: { "Content-Type": "application/json" },
+                                        body: JSON.stringify({
+                                            action: "delete",
+                                            section: sectionKey,
+                                            name: curFav,
+                                        }),
+                                    });
+                                    const data = await res.json();
+                                    if (!res.ok || !data.success) {
+                                        throw new Error(data.error || `HTTP ${res.status}`);
+                                    }
+                                    loraFavorites = {
+                                        lycoris: data.favorites?.lycoris || loraFavorites.lycoris,
+                                        loras: data.favorites?.loras || loraFavorites.loras,
+                                    };
+                                    selectedFavoriteName[sectionKey] = "";
+                                    draw();
+                                } catch (err) {
+                                    alert(`削除エラー: ${err.message}`);
+                                }
+                            };
+
+                            rightGroup.append(renameBtn, delFavBtn);
+                        }
+
                         const visBtn = make("button", "ヴィジュアルモード選択", "opd-btn");
                         visBtn.onclick = () => {
                             const listForModal = visualItems && visualItems.length
