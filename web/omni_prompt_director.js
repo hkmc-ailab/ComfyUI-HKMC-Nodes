@@ -386,7 +386,7 @@ app.registerExtension({
                 ? String(get("llm_provider")?.value)
                 : "Ollama (Local)";
 
-            let llmSubTab = "キャラ設定";
+            let llmSubTab = "キャラ設定 ＆ シチュエーション";
             let normalSubTab = "プロンプト";
             let stackerSubTab = "full";
 
@@ -2368,7 +2368,7 @@ app.registerExtension({
                     }
 
                     tabBar.style.display = "flex";
-                    for (const sName of ["キャラ設定", "プロンプト", "LoRA / LyCORIS"]) {
+                    for (const sName of ["キャラ設定 ＆ シチュエーション", "プロンプト", "LoRA / LyCORIS"]) {
                         const b = make("button", sName);
                         const isActive = llmSubTab === sName;
                         if (isActive) b.classList.add("active");
@@ -2379,7 +2379,7 @@ app.registerExtension({
                         tabBar.appendChild(b);
                     }
 
-                    if (llmSubTab === "キャラ設定") {
+                    if (llmSubTab === "キャラ設定 ＆ シチュエーション") {
                         if (personMode === "1人用") {
                             const presets = get("character_preset")?.options?.values || ["None"];
                             const pSel = choice("character_preset", "キャラクタープリセット（JSON）", presets.map(x => [x, x]));
