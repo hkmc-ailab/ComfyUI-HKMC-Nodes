@@ -213,6 +213,9 @@ function installOmniDirectorStyles() {
 
         .opd-check { display:flex;gap:7px;align-items:center;color:#bac3ce;font-size:10px;cursor:pointer; }
         .opd-check input { width:auto;accent-color:#178bd0;margin:0; }
+        .opd-duo-opt-card { display:flex;align-items:center;gap:8px;padding:9px 12px;background:#14281d;border:1px solid #2ea06b;border-radius:8px;cursor:pointer;user-select:none;color:#d1fae5;font-size:11.5px;font-weight:700;transition:background 0.12s,border-color 0.12s; }
+        .opd-duo-opt-card:hover { background:#1a3526;border-color:#4ade80; }
+        .opd-duo-opt-card input[type="checkbox"] { width:15px;height:15px;margin:0;accent-color:#22c55e;cursor:pointer;flex-shrink:0; }
         .opd-btn { background:#171a20;color:#dce5f0;border:1px solid #3a4250;border-radius:6px;padding:5px 9px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap; }
         .opd-btn:hover:not(:disabled) { background:#232833;border-color:#6396c8;color:#fff; }
         .opd-btn:disabled { opacity:0.45;cursor:not-allowed; }
@@ -314,7 +317,6 @@ function installOmniDirectorStyles() {
         .opd-emp-btn:disabled { opacity:0.4;cursor:not-allowed; }
         .opd-tag-chips { display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:8px; }
 
-        .opd-tag-chips { display:flex;flex-wrap:wrap;gap:5px;align-items:center; }
         .opd-tag-chip { display:inline-flex;align-items:center;gap:5px;padding:4px 7px;background:#161920;border:1px solid #374151;border-radius:6px;color:#e5e7eb;font:10.5px/1.3 Consolas,monospace;cursor:grab;user-select:none; }
         .opd-tag-chip:active { cursor:grabbing; }
         .opd-tag-chip.selected { background:#183247;border-color:#38bdf8;color:#ffffff;box-shadow:0 0 0 1px rgba(56,189,248,0.35); }
@@ -446,8 +448,8 @@ app.registerExtension({
             };
 
             const promptFieldModes = {
-                final_positive_prompt: "B",
-                negative_prompt: "B",
+                final_positive_prompt: "A",
+                negative_prompt: "A",
             };
 
             const tagSlots = {
@@ -1167,8 +1169,9 @@ app.registerExtension({
                     const data = await response.json();
                     if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
                     if (generationRevision !== revision || lastGenerationTopTab !== "llm") return;
-                    const positive = typeof data.positive === "string" ? data.positive.trim() : "";
+                    let positive = typeof data.positive === "string" ? data.positive.trim() : "";
                     if (!positive) throw new Error("生成されたポジティブプロンプトが空です。");
+
                     set("scene_translation_source", data.scene_translation_source || "", false);
                     set("scene_translation_text", data.scene_translation_text || "", false);
                     set("duo_translation_source", data.duo_translation_source || "", false);
@@ -1649,6 +1652,48 @@ app.registerExtension({
                 );
             };
 
+            const askFilename = (title, defaultValue) => new Promise((resolve) => {
+                const backdrop = make("div", undefined, "opd-vis-backdrop");
+                const box = make("div");
+                box.style.cssText = "width:340px;max-width:92vw;background:#0a0b0e;border:1px solid #5b7089;border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box;";
+
+                const lbl = make("div", title);
+                lbl.style.cssText = "font-size:12px;font-weight:700;color:#eef2f7;";
+
+                const inp = make("input");
+                inp.type = "text";
+                inp.value = defaultValue;
+                inp.style.cssText = "width:100%;box-sizing:border-box;background:#16181d;color:#e6e6e6;border:1px solid #353b47;border-radius:6px;padding:7px 8px;font:11px Consolas,monospace;outline:none;";
+
+                const row = make("div");
+                row.style.cssText = "display:flex;gap:8px;justify-content:flex-end;";
+                const cancel = make("button", "キャンセル", "opd-btn");
+                const ok = make("button", "保存", "opd-btn primary");
+
+                let done = false;
+                const finish = (v) => {
+                    if (done) return;
+                    done = true;
+                    backdrop.remove();
+                    resolve(v);
+                };
+
+                cancel.onclick = () => finish(null);
+                ok.onclick = () => finish(inp.value);
+                backdrop.onclick = (e) => { if (e.target === backdrop) e.stopPropagation(); };
+                inp.onkeydown = (e) => {
+                    if (e.key === "Enter") finish(inp.value);
+                    if (e.key === "Escape") finish(null);
+                };
+
+                row.append(cancel, ok);
+                box.append(lbl, inp, row);
+                backdrop.appendChild(box);
+                document.body.appendChild(backdrop);
+                inp.focus();
+                inp.select();
+            });
+
             const renderPresetCreatorTab = () => {
                 const extProvider = () => {
                     const p = String(get("llm_provider")?.value || "Ollama (Local)");
@@ -1870,7 +1915,7 @@ app.registerExtension({
                         const missing = sourceCoverage();
                         if (missing.startsWith("元タグの未保持") && !confirm(`${missing}\nこのまま保存しますか？`)) return;
 
-                        let filename = window.prompt("charactersフォルダへ保存するファイル名", "anima_character.json")?.trim();
+                        let filename = (await askFilename("charactersフォルダへ保存するファイル名", "anima_character.json"))?.trim();
                         if (!filename) return;
                         if (!filename.toLowerCase().endsWith(".json")) filename += ".json";
 
@@ -2190,7 +2235,7 @@ app.registerExtension({
                     const saveSide = async (side) => {
                         const st = pairState[side];
                         if (!st.data) { alert(`キャラ${side.toUpperCase()}のJSONがありません。`); return; }
-                        let fn = window.prompt(`charactersフォルダへ保存するファイル名（キャラ${side.toUpperCase()}）`, st.filename || `anima_character_${side}.json`)?.trim();
+                        let fn = (await askFilename(`charactersフォルダへ保存するファイル名（キャラ${side.toUpperCase()}）`, st.filename || `anima_character_${side}.json`))?.trim();
                         if (!fn) return;
                         if (!fn.toLowerCase().endsWith(".json")) fn += ".json";
                         const content = JSON.stringify({
@@ -2584,7 +2629,7 @@ app.registerExtension({
                             bgRow.append(bgChk, document.createTextNode("背景のみ（キャラなし構図）"));
                             body.appendChild(bgRow);
 
-                            textInput("scene_prompt", "詳細な要望を日本語で記入", 5, "", body, "opd-label-green");
+                            textInput("scene_prompt", "イラストの詳細（背景・シチュエーション等を日本語で記入）", 5, "", body, "opd-label-green");
                             renderCharacterSelection(body, "single", true);
                         } else {
                             const countOpts = get("duo_count_tag")?.options?.values || ["2girls", "1girl, 1boy", "2boys"];
@@ -2628,7 +2673,7 @@ app.registerExtension({
                                 body.appendChild(card);
                             }
                             textInput("common_tags", "共通タグ（英語）", 2, "", body, "opd-label-green");
-                            textInput("scene_prompt", "詳細な要望を日本語で記入（共通シチュエーション・背景）", 3, "", body, "opd-label-green");
+                            textInput("scene_prompt", "イラストの詳細（背景・シチュエーション等を日本語で記入）", 3, "", body, "opd-label-green");
                         }
                     } else if (llmSubTab === "プロンプト") {
                         textInput("quality_prompt", "品質・スタイル（LoRA/LyCORISトリガー転記先）", 3, "", body, "opd-label-green");
@@ -2636,6 +2681,7 @@ app.registerExtension({
                         choice("negative_preset", "ネガティブプリセット", negatives.map(x => [x, x]), body, "opd-label-wine");
                         modePromptField("negative_prompt", "ネガティブプロンプト", 3, "", body, "opd-label-wine");
                         const genField = modePromptField("final_positive_prompt", "生成ポジティブ（編集可能）", 7, "", body, "opd-label-green", { "data-opd-generated-positive": "true" });
+
                         const genBtn = make("button", generationPending ? "⏳ プロンプト生成中…" : "プロンプト生成", "opd-btn primary big");
                         genBtn.disabled = generationPending;
                         genBtn.onclick = generatePromptWithLLM;
