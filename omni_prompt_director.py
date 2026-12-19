@@ -3,10 +3,7 @@ import re
 import json
 import uuid
 import struct
-import asyncio
 import tempfile
-import requests
-from openai import OpenAI
 import nodes
 import folder_paths
 from server import PromptServer
@@ -208,204 +205,34 @@ def _pos_to_english_phrase(pos_label, fallback="on the left"):
     return fallback
 
 
-def _split_clean_tags(raw_text):
-    if not raw_text:
-        return []
-    parts = re.split(r",(?![^()]*\))", str(raw_text))
-    cleaned = []
-    seen = set()
-    for p in parts:
-        t = p.strip().strip(",").strip()
-        if not t:
-            continue
-        low = t.lower()
-        if low in seen:
-            continue
-        seen.add(low)
-        cleaned.append(t)
-    return cleaned
+def _format_duo_position_prefix(pos_label, fallback="on the left"):
+    phrase = _pos_to_english_phrase(pos_label, fallback=fallback)
+    return phrase[0].upper() + phrase[1:] if phrase else "On the left"
 
 
-def _is_redundant_or_negative_duo_tag(tag):
-    low = str(tag or "").strip().lower()
-    if not low:
-        return True
-    if re.match(r"^character\s*[ab]\b", low):
-        return True
-    if re.match(r"^no\s+", low):
-        return True
-    redundant_exact = {
-        "entire figure visible",
-        "head to toe framing",
-        "distinct color zones",
-        "clean color separation",
-        "consistent clothing colors",
-        "consistent ear colors",
-        "distinct ear color zones",
-        "simple unadorned neck gaiter",
-        "uniform black color",
-        "plain black footwear",
-        "clean outfit design",
-        "natural hair gravity",
-    }
-    if low in redundant_exact:
-        return True
-    return False
+def _strip_duo_labels_and_apply_positions(prompt_text, pos_a="", pos_b=""):
+    text = str(prompt_text or "")
+    if not text.strip():
+        return text
 
+    prefix_a = _format_duo_position_prefix(pos_a, "on the left")
+    prefix_b = _format_duo_position_prefix(pos_b, "on the right")
 
-_RULES_DIRNAME = "rules"
+    text = re.sub(r"(?i)\bcharacter\s+[AB]\s*\([^)]*\)\s*,?\s*", "", text)
+    text = re.sub(r"(?i)\bcharacter\s+[AB]\s+on\s+the\s+(left|right)\s*,?\s*", "", text)
 
+    def _replace_section(match):
+        header = match.group(1)
+        body = re.sub(r"^(?:character\s+[AB]\s*,?\s*)+", "", match.group(2).lstrip(), flags=re.IGNORECASE)
+        prefix = prefix_a if "A" in header.upper() else prefix_b
+        return f"{header}{prefix}, {body}"
 
-def _load_duo_rules_text():
-    base_dir = os.path.dirname(os.path.abspath(__file__))
-    rules_dir = os.path.join(base_dir, _RULES_DIRNAME)
-    if not os.path.isdir(rules_dir):
-        return ""
-
-    chunks = []
-    for fn in sorted(os.listdir(rules_dir), key=str.casefold):
-        if not fn.lower().endswith(".txt"):
-            continue
-        fp = os.path.join(rules_dir, fn)
-        if not os.path.isfile(fp):
-            continue
-        try:
-            with open(fp, "r", encoding="utf-8") as f:
-                content = f.read().strip()
-            if content:
-                chunks.append(f"### {fn}\n{content}")
-        except Exception:
-            pass
-    return "\n\n".join(chunks)
-
-
-def _call_llm_for_duo_optimization(prompt_text, rules_text, pos_a, pos_b, provider, api_key, model):
-    """
-    LLMで全体プロンプトを再成形する。
-    利用できない・失敗した場合は None を返し、呼び出し側でルールベースへフォールバックする。
-    """
-    prov = str(provider or "").strip()
-    mdl = str(model or "").strip()
-    if not prov or prov == "None (Raw Tag)" or not mdl:
-        return None
-
-    system_instruction = (
-        "You are a prompt optimizer for 2-character anime image generation.\n"
-        "Follow the rules below strictly while preserving core visual traits, colors, and requested framing.\n"
-        "Remove 'Character A' / 'Character B' labels and convert positions into natural English.\n"
-        "Consolidate shared tags into COMPOSITION & COMMON without duplicates.\n"
-        "Output ONLY the final optimized prompt text.\n\n"
-        + (rules_text or "")
-    )
-    user_payload = (
-        f"pos_a: {pos_a}\n"
-        f"pos_b: {pos_b}\n\n"
-        f"--- CURRENT PROMPT ---\n{prompt_text}"
-    )
-
-    try:
-        if prov == "Ollama (Local)":
-            base_url = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434").rstrip("/")
-            r = requests.post(
-                f"{base_url}/api/chat",
-                json={
-                    "model": mdl,
-                    "stream": False,
-                    "options": {
-                        "num_ctx": 8192,
-                    },
-                    "messages": [
-                        {"role": "system", "content": system_instruction},
-                        {"role": "user", "content": user_payload},
-                    ],
-                },
-                timeout=300,
-            )
-            if not r.ok:
-                print(f"[OmniPromptDirector] Ollama 400 detail: {r.text}")
-            r.raise_for_status()
-            out = (r.json().get("message") or {}).get("content", "").strip()
-            return out or None
-
-        if prov == "ChatGPT (OpenAI)":
-            key = (api_key or os.environ.get("OPENAI_API_KEY", "")).strip()
-            if not key:
-                return None
-            client = OpenAI(api_key=key)
-            resp = client.chat.completions.create(
-                model=mdl,
-                messages=[
-                    {"role": "system", "content": system_instruction},
-                    {"role": "user", "content": user_payload},
-                ],
-            )
-            out = (resp.choices[0].message.content or "").strip()
-            return out or None
-
-        if prov == "Gemini (Cloud)":
-            key = (api_key or os.environ.get("GEMINI_API_KEY", "")).strip()
-            if not key:
-                return None
-            r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent",
-                params={"key": key},
-                json={
-                    "system_instruction": {"parts": [{"text": system_instruction}]},
-                    "contents": [{"parts": [{"text": user_payload}]}],
-                },
-                timeout=120,
-            )
-            r.raise_for_status()
-            cands = r.json().get("candidates") or []
-            parts = ((cands[0].get("content") or {}).get("parts") or []) if cands else []
-            out = "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
-            return out or None
-    except Exception as exc:
-        print(f"[OmniPromptDirector] LLM duo optimization fallback: {exc}")
-        return None
-
-    return None
-
-
-@PromptServer.instance.routes.post("/omni/director/optimize_duo_prompt")
-async def omni_director_optimize_duo_prompt(request):
-    try:
-        body = await request.json()
-        if not isinstance(body, dict):
-            return web.json_response({"success": False, "error": "不正なリクエスト形式です"}, status=400)
-
-        positive = str(body.get("positive", "") or "")
-        pos_a = str(body.get("pos_a", "") or "")
-        pos_b = str(body.get("pos_b", "") or "")
-        provider = str(body.get("llm_provider", "") or "")
-        api_key = str(body.get("llm_api_key", "") or "")
-        model = str(body.get("llm_model", "") or "")
-
-        rules_text = _load_duo_rules_text()
-        llm_result = await asyncio.to_thread(
-            _call_llm_for_duo_optimization,
-            positive,
-            rules_text,
-            pos_a,
-            pos_b,
-            provider,
-            api_key,
-            model,
-        )
-
-        if llm_result:
-            optimized = llm_result
-            mode_used = "llm+rules"
-        else:
-            optimized = _optimize_duo_prompt_text(positive, pos_a=pos_a, pos_b=pos_b)
-            mode_used = "fallback_rules"
-
-        return web.json_response(
-            {"success": True, "positive": optimized, "mode": mode_used},
-            headers={"Cache-Control": "no-store"},
-        )
-    except Exception as exc:
-        return web.json_response({"success": False, "error": str(exc)}, status=400)
+    return re.sub(
+        r"(#\s*---[ \t]*CHARACTER\s+[AB]\s*---[ \t]*\r?\n)(.*?)(?=\r?\n#|\Z)",
+        _replace_section,
+        text,
+        flags=re.DOTALL | re.IGNORECASE,
+    ).strip()
 
 
 @PromptServer.instance.routes.get("/omni/director/models_list")
@@ -655,7 +482,6 @@ class OmniPromptDirector(AnimaPromptDirector):
             },
             "optional": {
                 "expression_override": ("STRING", {"forceInput": True, "default": ""}),
-                "auto_resolve_duo_conflict": ("BOOLEAN", {"default": True}),
             },
         }
 
@@ -766,7 +592,6 @@ class OmniPromptDirector(AnimaPromptDirector):
         stacker_current_index=0,
         stacker_selection_json="{}",
         expression_override="",
-        auto_resolve_duo_conflict=True,
     ):
         patched_model, patched_clip = self.apply_lycoris_and_loras(model, clip, lora_lycoris_json)
 
@@ -844,6 +669,13 @@ class OmniPromptDirector(AnimaPromptDirector):
         ui_data = res.get("ui", {})
         final_txt = ui_data.get("final_text", [""])[0]
         m_out, c_out, pos_cond, neg_cond = res["result"]
+        if person_mode == "2人用" and final_txt:
+            formatted_txt = _strip_duo_labels_and_apply_positions(final_txt, pos_a=pos_a, pos_b=pos_b)
+            if formatted_txt != final_txt:
+                final_txt = formatted_txt
+                ui_data["final_text"] = [final_txt]
+                ui_data["positive_used"] = [final_txt]
+                pos_cond = clip.encode_from_tokens_scheduled(clip.tokenize(final_txt))
         return {
             "ui": ui_data,
             "result": (m_out, c_out, pos_cond, neg_cond, final_txt),
