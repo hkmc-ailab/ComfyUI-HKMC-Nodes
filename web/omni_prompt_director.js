@@ -213,9 +213,6 @@ function installOmniDirectorStyles() {
 
         .opd-check { display:flex;gap:7px;align-items:center;color:#bac3ce;font-size:10px;cursor:pointer; }
         .opd-check input { width:auto;accent-color:#178bd0;margin:0; }
-        .opd-duo-opt-card { display:flex;align-items:center;gap:8px;padding:9px 12px;background:#14281d;border:1px solid #2ea06b;border-radius:8px;cursor:pointer;user-select:none;color:#d1fae5;font-size:11.5px;font-weight:700;transition:background 0.12s,border-color 0.12s; }
-        .opd-duo-opt-card:hover { background:#1a3526;border-color:#4ade80; }
-        .opd-duo-opt-card input[type="checkbox"] { width:15px;height:15px;margin:0;accent-color:#22c55e;cursor:pointer;flex-shrink:0; }
         .opd-btn { background:#171a20;color:#dce5f0;border:1px solid #3a4250;border-radius:6px;padding:5px 9px;font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap; }
         .opd-btn:hover:not(:disabled) { background:#232833;border-color:#6396c8;color:#fff; }
         .opd-btn:disabled { opacity:0.45;cursor:not-allowed; }
@@ -1109,6 +1106,84 @@ app.registerExtension({
                 return section;
             };
 
+            const formatDuoPosPhrase = (posLabel, fallback = "on the left") => {
+                const s = String(posLabel || "").toLowerCase();
+                if (s.includes("foreground left") || s.includes("手前・左")) return "In the foreground on the left";
+                if (s.includes("foreground right") || s.includes("手前・右")) return "In the foreground on the right";
+                if (s.includes("background left") || s.includes("奥・左")) return "In the background on the left";
+                if (s.includes("background right") || s.includes("奥・右")) return "In the background on the right";
+                if (s.includes("left") || s.includes("左")) return "On the left";
+                if (s.includes("right") || s.includes("右")) return "On the right";
+                if (s.includes("top") || s.includes("上")) return "In the upper part of the frame";
+                if (s.includes("bottom") || s.includes("下")) return "In the lower part of the frame";
+                return fallback === "on the right" ? "On the right" : "On the left";
+            };
+
+            const applyDuoPositionFormat = (promptText) => {
+                const raw = String(promptText || "");
+                if (!raw.trim() || personMode !== "2人用") return raw;
+
+                const prefixA = formatDuoPosPhrase(get("pos_a")?.value, "on the left");
+                const prefixB = formatDuoPosPhrase(get("pos_b")?.value, "on the right");
+
+                const normalized = raw
+                    .replace(/\r\n/g, "\n")
+                    .replace(/[ \t]*(#\s*---[^ \r\n]*?---)[ \t]*/g, "\n$1\n");
+
+                const lines = normalized.split("\n");
+                const sections = [];
+                let current = { heading: "", bodyLines: [] };
+
+                for (const line of lines) {
+                    const trimmed = line.trim();
+                    if (/^#\s*---.*---$/.test(trimmed)) {
+                        if (current.heading || current.bodyLines.some(l => l.trim())) {
+                            sections.push(current);
+                        }
+                        current = { heading: trimmed, bodyLines: [] };
+                    } else {
+                        current.bodyLines.push(line);
+                    }
+                }
+                if (current.heading || current.bodyLines.some(l => l.trim())) {
+                    sections.push(current);
+                }
+
+                const cleanBody = (text, isCharSection, prefix) => {
+                    let s = String(text || "")
+                        .replace(/\bcharacter\s+[AB]\s+on\s+the\s+(?:left|right|top|bottom)(?:\s+side)?\s*,?\s*/gi, "")
+                        .replace(/\bcharacter\s+[AB]\s*\([^)]*\)\s*,?\s*/gi, "")
+                        .replace(/,\s*,+/g, ", ")
+                        .replace(/^\s*,\s*/, "")
+                        .trim();
+
+                    if (isCharSection) {
+                        s = s
+                            .replace(/^(?:character\s+[AB]\s*,?\s*)+/i, "")
+                            .replace(/^(?:on\s+the\s+(?:left|right)|in\s+the\s+(?:foreground|background)\s+on\s+the\s+(?:left|right)|in\s+the\s+(?:upper|lower)\s+part\s+of\s+the\s+frame)\s*,?\s*/i, "")
+                            .replace(/^\s*,\s*/, "")
+                            .trim();
+                        return s ? `${prefix}, ${s}` : prefix;
+                    }
+                    return s;
+                };
+
+                const out = sections.map((sec) => {
+                    const bodyText = sec.bodyLines.join("\n").trim();
+                    const upper = sec.heading.toUpperCase();
+                    if (upper.includes("CHARACTER A")) {
+                        return `${sec.heading}\n${cleanBody(bodyText, true, prefixA)}`;
+                    }
+                    if (upper.includes("CHARACTER B")) {
+                        return `${sec.heading}\n${cleanBody(bodyText, true, prefixB)}`;
+                    }
+                    const cleaned = cleanBody(bodyText, false, "");
+                    return sec.heading ? (cleaned ? `${sec.heading}\n${cleaned}` : sec.heading) : cleaned;
+                });
+
+                return out.filter(Boolean).join("\n\n").trim();
+            };
+
             const refreshLivePreview = () => {
                 if (lastGenerationTopTab !== "llm") return;
                 if (previewTimer) clearTimeout(previewTimer);
@@ -1132,7 +1207,7 @@ app.registerExtension({
                         const data = await response.json();
                         if (!response.ok || serial !== previewSerial || lastGenerationTopTab !== "llm" || generationPending) return;
                         if (get("manual_prompt_override")?.value) return;
-                        const preview = String(data.positive || "");
+                        const preview = applyDuoPositionFormat(String(data.positive || ""));
                         set("final_positive_prompt", preview, false);
                         const field = root.querySelector('[data-opd-generated-positive="true"]');
                         if (field && document.activeElement !== field) field.value = preview;
@@ -1171,6 +1246,7 @@ app.registerExtension({
                     if (generationRevision !== revision || lastGenerationTopTab !== "llm") return;
                     let positive = typeof data.positive === "string" ? data.positive.trim() : "";
                     if (!positive) throw new Error("生成されたポジティブプロンプトが空です。");
+                    positive = applyDuoPositionFormat(positive);
 
                     set("scene_translation_source", data.scene_translation_source || "", false);
                     set("scene_translation_text", data.scene_translation_text || "", false);
@@ -2680,7 +2756,7 @@ app.registerExtension({
                         const negatives = get("negative_preset")?.options?.values || ["None"];
                         choice("negative_preset", "ネガティブプリセット", negatives.map(x => [x, x]), body, "opd-label-wine");
                         modePromptField("negative_prompt", "ネガティブプロンプト", 3, "", body, "opd-label-wine");
-                        const genField = modePromptField("final_positive_prompt", "生成ポジティブ（編集可能）", 7, "", body, "opd-label-green", { "data-opd-generated-positive": "true" });
+                        modePromptField("final_positive_prompt", "生成ポジティブ（編集可能）", 7, "", body, "opd-label-green", { "data-opd-generated-positive": "true" });
 
                         const genBtn = make("button", generationPending ? "⏳ プロンプト生成中…" : "プロンプト生成", "opd-btn primary big");
                         genBtn.disabled = generationPending;
