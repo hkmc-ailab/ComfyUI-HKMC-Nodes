@@ -608,6 +608,20 @@ class OmniPromptDirector(AnimaPromptDirector):
                 stacker_selection_json,
                 **{"クオリティタグ、トリガーワード、ライティング等を入力": resolved_q},
             )
+            disabled_keys = self.disabled_character_keys(character_preset, character_tag_selection, bucket="presets")
+            disabled_texts = {
+                k.split(":", 1)[1].strip().casefold()
+                for k in disabled_keys
+                if ":" in k and k.split(":", 1)[1].strip()
+            }
+            if disabled_texts and pos_text:
+                kept_parts = [
+                    part.strip()
+                    for part in re.split(r",(?![^()]*\))", pos_text)
+                    if part.strip() and _strip_weights(part.strip()).casefold() not in disabled_texts
+                ]
+                pos_text = ", ".join(kept_parts)
+                pos_cond = c_out.encode_from_tokens_scheduled(c_out.tokenize(pos_text or " "))
             return {
                 "ui": {
                     "final_text": [pos_text],
