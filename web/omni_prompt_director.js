@@ -737,7 +737,18 @@ app.registerExtension({
                             });
                         }
 
-                        const nextText = tags.join(", ");
+                        const nextText = tags
+                            .reduce((acc, tag, i) => {
+                                if (isSectionHeading(tag)) {
+                                    const prefix = acc ? `${acc.replace(/[,\s]+$/, "")},\n\n` : "";
+                                    return `${prefix}${tag}\n`;
+                                }
+                                if (!acc) return tag;
+                                if (acc.endsWith("\n")) return `${acc}${tag}`;
+                                return `${acc}, ${tag}`;
+                            }, "")
+                            .replace(/\n{3,}/g, "\n\n")
+                            .trim();
                         ta.value = nextText;
                         set(name, nextText);
                         renderChips();
