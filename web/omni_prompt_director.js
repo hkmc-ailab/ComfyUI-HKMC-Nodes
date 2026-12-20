@@ -406,6 +406,10 @@ app.registerExtension({
                     negative: topTab === "normal" ? String(get("negative_prompt")?.value ?? "") : ""
                 }
             };
+            let qualityBuffers = {
+                llm: topTab === "llm" ? String(get("quality_prompt")?.value ?? "") : "",
+                stacker: topTab === "stacker" ? String(get("quality_prompt")?.value ?? "") : ""
+            };
 
             let normalPositiveUsed = "";
             let normalNegativeUsed = "";
@@ -958,8 +962,19 @@ app.registerExtension({
                 const keys = [...disabled].filter(key => valid.has(key));
                 if (keys.length) map[preset] = keys;
                 else delete map[preset];
-                set("character_tag_selection", JSON.stringify({ ...state, [slot.bucket]: map }));
+                const prevBodyScroll = body.scrollTop;
+                const prevListScroll = tagSlots[slotKey]?.scrollTop ?? 0;
+                set("character_tag_selection", JSON.stringify({ ...state, [slot.bucket]: map }), false);
                 draw();
+                requestAnimationFrame(() => {
+                    body.scrollTop = prevBodyScroll;
+                    const listEl = body.querySelector(".opd-character-list");
+                    if (listEl) listEl.scrollTop = prevListScroll;
+                    requestAnimationFrame(() => {
+                        body.scrollTop = prevBodyScroll;
+                        if (listEl) listEl.scrollTop = prevListScroll;
+                    });
+                });
             };
 
             const loadCharacterTags = (force = false, slotKey = "single") => {
@@ -1095,7 +1110,31 @@ app.registerExtension({
                     if (slot.expanded.has(category)) {
                         const inner = make("div", undefined, "opd-character-items");
                         for (const item of items) {
-                            const row = make("label", undefined, "opd-character-item");
+                            const row = make("div", undefined, "opd-character-item");
+                            row.style.alignItems = "center";
+
+                            const addBtn = make("button", "+", "opd-btn");
+                            addBtn.title = "クオリティタグの末尾に挿入";
+                            addBtn.style.cssText = "padding:0 5px;height:18px;line-height:16px;font-size:11px;";
+                            addBtn.onclick = (e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const cleanTag = String(item.text || "").trim().replace(/^[,\s]+|[,\s]+$/g, "");
+                                if (!cleanTag) return;
+                                const targetKey = topTab === "stacker" ? "stacker" : "llm";
+                                const current = String(qualityBuffers[targetKey] ?? get("quality_prompt")?.value ?? "").trim().replace(/[,\s]+$/g, "");
+                                const nextValue = current ? `${current}, ${cleanTag}` : cleanTag;
+                                qualityBuffers[targetKey] = nextValue;
+                                set("quality_prompt", nextValue, false);
+                                draw();
+                                addBtn.textContent = "✓";
+                                setTimeout(() => {
+                                    if (addBtn.isConnected) addBtn.textContent = "+";
+                                }, 600);
+                            };
+
+                            const labelWrap = make("label");
+                            labelWrap.style.cssText = "display:flex;gap:6px;align-items:flex-start;flex:1;min-width:0;cursor:pointer;";
                             const tgl = make("input");
                             tgl.type = "checkbox";
                             tgl.checked = !disabled.has(item.key);
@@ -1105,7 +1144,9 @@ app.registerExtension({
                                 else next.add(item.key);
                                 commit(next);
                             };
-                            row.append(tgl, make("span", item.text));
+                            labelWrap.append(tgl, make("span", item.text));
+
+                            row.append(addBtn, labelWrap);
                             inner.appendChild(row);
                         }
                         group.appendChild(inner);
@@ -2851,7 +2892,23 @@ app.registerExtension({
                         bAll.onclick = () => { STACKER_ANGLES.forEach(a => selState[stackerSubTab][a.id] = true); saveStacker(); draw(); };
                         const bClr = make("button", "全解除", "opd-btn danger");
                         bClr.onclick = () => { STACKER_ANGLES.forEach(a => selState[stackerSubTab][a.id] = false); saveStacker(); draw(); };
-                        ctrlRow.append(bAll, bClr);
+
+                        const backIds = new Set(["back_left", "back", "back_right", "back_low", "back_high"]);
+                        const fullCount = Object.values(selState.full || {}).filter(Boolean).length;
+                        const upperCount = Object.values(selState.upper || {}).filter(Boolean).length;
+                        const faceEntries = Object.entries(selState.face || {}).filter(([, v]) => Boolean(v));
+                        const exprCount = Object.values(selState.face_expressions || {}).filter(Boolean).length;
+                        let faceTotal = 0;
+                        if (faceEntries.length > 0) {
+                            const backCount = faceEntries.filter(([k]) => backIds.has(k)).length;
+                            const frontCount = faceEntries.length - backCount;
+                            faceTotal = exprCount > 0 ? (frontCount * exprCount) + backCount : faceEntries.length;
+                        }
+                        const totalCount = fullCount + upperCount + faceTotal;
+                        const badge = make("span", `選択中: ${totalCount} 枚 (Batch count: ${totalCount})`, "opd-hint");
+                        badge.style.cssText = "margin-left:auto;font-size:10px;color:#c0d1e3;font-weight:700;";
+
+                        ctrlRow.append(bAll, bClr, badge);
                         card.appendChild(ctrlRow);
 
                         const grid = make("div");
