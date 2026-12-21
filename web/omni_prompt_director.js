@@ -1,8 +1,8 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
-const SHOTS = ["全身", "膝上", "腰上", "上半身", "胸上", "顔"];
-const ANGLES = ["正面", "横から", "斜め前", "斜め後ろ", "上から", "下から", "後ろから", "ダッチアングル", "逆さま", "真上", "真下"];
+const SHOTS = ["指定なし", "全身", "膝上", "腰上", "上半身", "胸上", "顔"];
+const ANGLES = ["指定なし", "正面", "横から", "斜め前", "斜め後ろ", "上から", "下から", "後ろから", "ダッチアングル", "逆さま", "真上", "真下"];
 const TOP_TABS = [
     ["llm", "LLMモード"],
     ["normal", "通常モード"],
@@ -62,8 +62,8 @@ const STACKER_EXPRESSIONS = [
 const HIDDEN_WIDGETS = [
     "director_work_mode", "enable_director", "character_preset", "character_tag_selection",
     "part_head", "part_upper", "part_waist", "part_lower", "part_legs", "full_back_view",
-    "shot_choice", "angle_choice", "quality_prompt", "scene_prompt", "background_only",
-    "llm_provider", "llm_api_key", "llm_model", "creative_mode", "convert_all_to_natural",
+    "shot_choice", "angle_choice", "quality_prompt", "free_tags_en", "scene_prompt", "background_only",
+    "llm_provider", "llm_api_key", "llm_model", "vl_llm_model", "vl_auto_switch", "creative_mode", "convert_all_to_natural",
     "enable_negative", "negative_preset", "negative_prompt", "lock_final_prompt",
     "final_positive_prompt", "scene_translation_source", "scene_translation_text",
     "manual_prompt_override", "person_mode", "duo_count_tag", "character_preset_a",
@@ -1114,18 +1114,23 @@ app.registerExtension({
                             row.style.alignItems = "center";
 
                             const addBtn = make("button", "+", "opd-btn");
-                            addBtn.title = "クオリティタグの末尾に挿入";
+                            addBtn.title = topTab === "stacker" ? "ベース品質の末尾に挿入" : "自由記述（英語）の末尾に挿入";
                             addBtn.style.cssText = "padding:0 5px;height:18px;line-height:16px;font-size:11px;";
                             addBtn.onclick = (e) => {
                                 e.preventDefault();
                                 e.stopPropagation();
                                 const cleanTag = String(item.text || "").trim().replace(/^[,\s]+|[,\s]+$/g, "");
                                 if (!cleanTag) return;
-                                const targetKey = topTab === "stacker" ? "stacker" : "llm";
-                                const current = String(qualityBuffers[targetKey] ?? get("quality_prompt")?.value ?? "").trim().replace(/[,\s]+$/g, "");
-                                const nextValue = current ? `${current}, ${cleanTag}` : cleanTag;
-                                qualityBuffers[targetKey] = nextValue;
-                                set("quality_prompt", nextValue, false);
+                                if (topTab === "stacker") {
+                                    const current = String(qualityBuffers.stacker ?? get("quality_prompt")?.value ?? "").trim().replace(/[,\s]+$/g, "");
+                                    const nextValue = current ? `${current}, ${cleanTag}` : cleanTag;
+                                    qualityBuffers.stacker = nextValue;
+                                    set("quality_prompt", nextValue, false);
+                                } else {
+                                    const current = String(get("free_tags_en")?.value ?? "").trim().replace(/[,\s]+$/g, "");
+                                    const nextValue = current ? `${current}, ${cleanTag}` : cleanTag;
+                                    set("free_tags_en", nextValue, false);
+                                }
                                 draw();
                                 addBtn.textContent = "✓";
                                 setTimeout(() => {
@@ -2468,6 +2473,7 @@ app.registerExtension({
                         set("action_a", "", false);
                         set("action_b", "", false);
                         set("common_tags", "", false);
+                        set("free_tags_en", "", false);
                         set("scene_prompt", "", false);
                         set("background_only", false, false);
                         set("quality_prompt", "", false);
@@ -2648,7 +2654,31 @@ app.registerExtension({
                     loaded = true;
                     refreshPresets(modelInp.value.trim());
                 });
+                const vlWrap = make("div", undefined, "opd-field");
+                const vlHead = make("div");
+                vlHead.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;";
+                vlHead.appendChild(make("label", "画像読込用VLモデル（Ollama等）"));
 
+                let vlAuto = get("vl_auto_switch")?.value !== false;
+                const switchBtn = make("button", vlAuto ? "切替: 自動" : "切替: 手動", "opd-btn");
+                switchBtn.classList.toggle("primary", vlAuto);
+                switchBtn.title = "画像読込時にVLモデルへ自動切替するか、手動指定モデルを使うか切替";
+                switchBtn.onclick = () => {
+                    vlAuto = !vlAuto;
+                    set("vl_auto_switch", vlAuto, false);
+                    switchBtn.textContent = vlAuto ? "切替: 自動" : "切替: 手動";
+                    switchBtn.classList.toggle("primary", vlAuto);
+                };
+                vlHead.appendChild(switchBtn);
+
+                const vlInp = make("input");
+                vlInp.type = "text";
+                vlInp.placeholder = "例: qwen3-vl:8b / qwen3-vl:4b";
+                vlInp.value = String(get("vl_llm_model")?.value ?? "");
+                vlInp.oninput = () => set("vl_llm_model", vlInp.value, false);
+
+                vlWrap.append(vlHead, vlInp, make("div", "自動時は画像ありの解析だけVLモデルを使用し、テキスト生成は上のモデルに戻ります。", "opd-hint"));
+                card.appendChild(vlWrap);
                 textInput("llm_api_key", "APIキー（クラウド利用時のみ）", 0, "", card);
                 choice("creative_mode", "演出の自由度", [["オフ", "忠実"], ["控えめ (光・空気感)", "控えめ"], ["リッチ (小物・情景追加)", "自由"]], card);
 
@@ -2721,7 +2751,7 @@ app.registerExtension({
                     }
 
                     tabBar.style.display = "flex";
-                    for (const sName of ["キャラ設定 ＆ シチュエーション", "プロンプト", "LoRA / LyCORIS"]) {
+                    for (const sName of ["キャラ設定 ＆ シチュエーション", "プロンプト", "画像からプロンプト抽出（Beta）", "LoRA / LyCORIS"]) {
                         const b = make("button", sName);
                         const isActive = llmSubTab === sName;
                         if (isActive) b.classList.add("active");
@@ -2757,6 +2787,7 @@ app.registerExtension({
                             bgRow.append(bgChk, document.createTextNode("背景のみ（キャラなし構図）"));
                             body.appendChild(bgRow);
 
+                            textInput("free_tags_en", "自由記述（英語）", 3, "LLM変換なしでそのままプロンプトへ反映", body, "opd-label-green");
                             textInput("scene_prompt", "イラストの詳細（背景・シチュエーション等を日本語で記入）", 5, "", body, "opd-label-green");
                             renderCharacterSelection(body, "single", true);
                         } else {
@@ -2817,6 +2848,97 @@ app.registerExtension({
                         const uPos = readOnlyField("実際に使用したポジティブプロンプト", () => llmPositiveUsed, 4);
                         const uNeg = readOnlyField("実際に使用したネガティブプロンプト", () => llmNegativeUsed, 4);
                         refreshUsed = () => { uPos(); uNeg(); };
+                    } else if (llmSubTab === "画像からプロンプト抽出（Beta）") {
+                        const card = make("div", undefined, "opd-card");
+                        card.appendChild(make("div", "参照画像から構図・ポーズを抽出", "opd-heading"));
+
+                        const fileInp = document.createElement("input");
+                        fileInp.type = "file";
+                        fileInp.accept = "image/*";
+                        fileInp.style.display = "none";
+
+                        const pickBtn = make("button", "📁 画像を選択）", "opd-btn");
+                        pickBtn.onclick = () => { fileInp.value = ""; fileInp.click(); };
+
+                        const previewWrap = make("div");
+                        previewWrap.style.cssText = "display:flex;align-items:center;justify-content:center;min-height:140px;background:#08090c;border:1px solid #303843;border-radius:6px;overflow:hidden;";
+                        const previewImg = document.createElement("img");
+                        previewImg.style.cssText = "max-width:100%;max-height:220px;display:none;object-fit:contain;";
+                        const emptyHint = make("div", "未選択（ポーズ参照画像を読み込んでください）", "opd-hint");
+                        previewWrap.append(emptyHint, previewImg);
+
+                        let imageBase64 = "";
+                        fileInp.onchange = () => {
+                            const f = fileInp.files?.[0];
+                            if (!f) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                                const dataUrl = String(reader.result || "");
+                                imageBase64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : dataUrl;
+                                previewImg.src = dataUrl;
+                                previewImg.style.display = "block";
+                                emptyHint.style.display = "none";
+                            };
+                            reader.readAsDataURL(f);
+                        };
+
+                        const outArea = make("textarea");
+                        outArea.rows = 4;
+                        outArea.placeholder = "抽出された英語タグ（ショット・アングル・ポーズ・視線）";
+                        outArea.style.cssText = "min-height:140px;background:#08090c;border:1px solid #303843;border-radius:6px;padding:8px;color:#e6e6e6;font:11px/1.5 Consolas,monospace;resize:vertical;box-sizing:border-box;";
+                        outArea.value = node._opdExtractedPoseText || "";
+                        outArea.oninput = () => { node._opdExtractedPoseText = outArea.value; };
+
+                        const runBtn = make("button", "VLモデルで構図・ポーズを抽出", "opd-btn primary big");
+                        const localStatus = make("div", "", "opd-status");
+
+                        runBtn.onclick = async () => {
+                            if (!imageBase64) {
+                                alert("先に画像を選択してください。");
+                                return;
+                            }
+                            runBtn.disabled = true;
+                            localStatus.textContent = "VLモデルで画像を解析中…";
+                            try {
+                                const prov = String(get("llm_provider")?.value || "None (Raw Tag)");
+                                const effectiveProv = prov === "None (Raw Tag)" ? (lastProvider || "Ollama (Local)") : prov;
+                                const res = await postLlmJson("/omni/director/extract_pose_from_image", {
+                                    image_base64: imageBase64,
+                                    llm_provider: effectiveProv,
+                                    llm_model: String(get("llm_model")?.value || ""),
+                                    vl_llm_model: String(get("vl_llm_model")?.value || ""),
+                                    vl_auto_switch: get("vl_auto_switch")?.value !== false,
+                                });
+                                const extracted = String(res.prompt || "").trim();
+                                outArea.value = extracted;
+                                node._opdExtractedPoseText = extracted;
+                                localStatus.textContent = `完了（使用モデル: ${res.model_used || "unknown"}）`;
+                            } catch (err) {
+                                localStatus.textContent = `抽出エラー: ${err.message}`;
+                            } finally {
+                                runBtn.disabled = false;
+                            }
+                        };
+
+                        const actRow = make("div");
+                        actRow.style.cssText = "display:flex;gap:6px;";
+                        const appendBtn = make("button", "自由記述（英語）へ追記", "opd-btn");
+                        appendBtn.style.flex = "1";
+                        appendBtn.onclick = () => {
+                            const addTxt = outArea.value.trim();
+                            if (!addTxt) return;
+                            const cur = String(get("free_tags_en")?.value || "").trim();
+                            set("free_tags_en", cur ? `${cur}, ${addTxt}` : addTxt, false);
+                        };
+                        const replaceBtn = make("button", "自由記述（英語）を置換", "opd-btn");
+                        replaceBtn.style.flex = "1";
+                        replaceBtn.onclick = () => {
+                            set("free_tags_en", outArea.value.trim(), false);
+                        };
+                        actRow.append(appendBtn, replaceBtn);
+
+                        card.append(fileInp, pickBtn, previewWrap, runBtn, localStatus, outArea, actRow);
+                        body.appendChild(card);
                     } else if (llmSubTab === "LoRA / LyCORIS") {
                         renderLoraLycorisTab();
                     }
