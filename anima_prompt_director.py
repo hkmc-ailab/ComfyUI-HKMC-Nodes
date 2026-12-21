@@ -165,6 +165,7 @@ class AnimaPromptDirector:
                 "shot_choice": (["全身", "膝上", "腰上", "上半身", "胸上", "顔"], {"default": "上半身"}),
                 "angle_choice": (["正面", "横から", "斜め前", "斜め後ろ", "上から", "下から", "後ろから", "ダッチアングル", "逆さま", "真上", "真下"], {"default": "正面"}),
                 "quality_prompt": ("STRING", {"multiline": True, "default": "__quality__, anime style, cel-shaded, crisp outlines"}),
+                "free_tags_en": ("STRING", {"multiline": True, "default": ""}),
                 "scene_prompt": ("STRING", {"multiline": True, "default": ""}),
                 "background_only": ("BOOLEAN", {"default": False}),
                 
@@ -699,7 +700,8 @@ class AnimaPromptDirector:
                           person_mode="1人用", duo_count_tag="2girls", character_preset_a="None", character_preset_b="None",
                           pos_a="左 (Left)", pos_b="右 (Right)", shot_choice_a="指定なし", shot_choice_b="指定なし",
                           action_a="", action_b="", common_tags="",
-                          override_target="キャラB", duo_translation_source="", duo_translation_json="{}"):
+                          override_target="キャラB", duo_translation_source="", duo_translation_json="{}",
+                          free_tags_en=""):
 
         self._is_live_preview = bool(live_preview)
         enable_director = True
@@ -935,10 +937,11 @@ class AnimaPromptDirector:
             parsed = self.parse_character_file(character_preset)
             sections_list = []
 
-            framing = self.SHOT_TAGS.get(shot_choice, self.SHOT_TAGS["上半身"])
-            angle = self.ANGLE_TAGS.get(angle_choice, self.ANGLE_TAGS["正面"])
-            if not background_only:
-                sections_list.append(("# --- FRAMING & ANGLE ---", f"{framing}, {angle}"))
+            framing = "" if (not shot_choice or shot_choice == "指定なし") else self.SHOT_TAGS.get(shot_choice, "")
+            angle = "" if (not angle_choice or angle_choice == "指定なし") else self.ANGLE_TAGS.get(angle_choice, "")
+            framing_angle_parts = [p for p in (framing, angle) if p]
+            if not background_only and framing_angle_parts:
+                sections_list.append(("# --- FRAMING & ANGLE ---", ", ".join(framing_angle_parts)))
             if quality_prompt.strip():
                 resolved_q = self.resolve_wildcards(quality_prompt.strip())
                 resolved_q = self.filter_front_elements(resolved_q, is_back_view=is_back_view)
@@ -951,6 +954,10 @@ class AnimaPromptDirector:
             if has_expression_override:
                 boosted = resolved_override if resolved_override.startswith("(") else f"({resolved_override}:1.25)"
                 sections_list.append(("# --- EXPRESSION OVERRIDE ---", boosted))
+
+            free_tags_clean = self.resolve_wildcards((free_tags_en or "").strip()).strip(" ,")
+            if free_tags_clean:
+                sections_list.append(("# --- FREE TAGS (RAW) ---", free_tags_clean))
 
             processed_scene = translated_scene if scene_valid else "[Scene changed: press プロンプト生成 to translate]"
             if processed_scene:
@@ -1118,6 +1125,10 @@ async def anima_generate_prompt(request):
             elif kind == "STRING":
                 value = str(value)[:200000 if name == "character_tag_selection" else 30000]
             values[name] = value
+        if payload.get("shot_choice") == "指定なし":
+            values["shot_choice"] = "指定なし"
+        if payload.get("angle_choice") == "指定なし":
+            values["angle_choice"] = "指定なし"
         values["enable_director"] = True
         values["enable_negative"] = True
         values["lock_final_prompt"] = False

@@ -39,35 +39,86 @@ def _get_lycoris_list():
     return sorted(list(set(files)), key=str.casefold)
 
 
+_MODEL_EXTS = (".safetensors", ".pt", ".ckpt", ".bin")
+_LORA_FOLDER_KEYS = ("loras", "lora", "Lora", "LORAS")
+_LYCO_FOLDER_KEYS = ("lycoris", "LyCORIS", "loha", "lokr")
+
+
+def _iter_model_files(base_dir):
+    if not base_dir or not os.path.isdir(base_dir):
+        return
+    for root_dir, _, fnames in os.walk(base_dir):
+        for fn in fnames:
+            if fn.lower().endswith(_MODEL_EXTS):
+                yield os.path.relpath(os.path.join(root_dir, fn), base_dir).replace("\\", "/")
+
+
+def _collect_from_folder_paths(keys):
+    found = []
+    seen = set()
+    paths_map = getattr(folder_paths, "folder_names_and_paths", {}) or {}
+    for key in keys:
+        if key not in paths_map:
+            continue
+        try:
+            for name in folder_paths.get_filename_list(key):
+                norm = str(name).replace("\\", "/")
+                low = norm.casefold()
+                if low not in seen:
+                    seen.add(low)
+                    found.append(norm)
+        except Exception:
+            pass
+        dirs = paths_map[key][0] if isinstance(paths_map[key], (list, tuple)) and paths_map[key] else []
+        for d in dirs:
+            for rel in _iter_model_files(d):
+                low = rel.casefold()
+                if low not in seen:
+                    seen.add(low)
+                    found.append(rel)
+    return found
+
+
 def _get_lora_list():
-    try:
-        return sorted(list(set(folder_paths.get_filename_list("loras"))), key=str.casefold)
-    except Exception:
-        return []
-
-
+    files = _collect_from_folder_paths(_LORA_FOLDER_KEYS)
+    seen = {f.casefold() for f in files}
+    models_dir = getattr(folder_paths, "models_dir", "")
+    for sub in ("loras", "lora", "Lora"):
+        for rel in _iter_model_files(os.path.join(models_dir, sub)):
+            if rel.casefold() not in seen:
+                seen.add(rel.casefold())
+                files.append(rel)
+    return sorted(files, key=str.casefold)
+    
 def _resolve_lora_or_lycoris_path(kind, name):
     if not name:
         return None
-    if kind == "lycoris":
+    norm_name = str(name).replace("/", os.sep).replace("\\", os.sep)
+    keys = _LYCO_FOLDER_KEYS if kind == "lycoris" else _LORA_FOLDER_KEYS
+    paths_map = getattr(folder_paths, "folder_names_and_paths", {}) or {}
+
+    for key in keys:
+        if key not in paths_map:
+            continue
         try:
-            if "lycoris" in folder_paths.folder_names_and_paths:
-                p = folder_paths.get_full_path("lycoris", name)
-                if p and os.path.isfile(p):
-                    return p
+            p = folder_paths.get_full_path(key, name)
+            if p and os.path.isfile(p):
+                return p
         except Exception:
             pass
-        models_dir = getattr(folder_paths, "models_dir", "")
-        if models_dir:
-            cand = os.path.join(models_dir, "lycoris", name)
+        dirs = paths_map[key][0] if isinstance(paths_map[key], (list, tuple)) and paths_map[key] else []
+        for d in dirs:
+            cand = os.path.join(d, norm_name)
             if os.path.isfile(cand):
                 return cand
-    try:
-        p = folder_paths.get_full_path("loras", name)
-        if p and os.path.isfile(p):
-            return p
-    except Exception:
-        pass
+
+    models_dir = getattr(folder_paths, "models_dir", "")
+    if models_dir:
+        subs = ("lycoris", "LyCORIS") if kind == "lycoris" else ("loras", "lora", "Lora")
+        for sub in subs:
+            cand = os.path.join(models_dir, sub, norm_name)
+            if os.path.isfile(cand):
+                return cand
     return None
 
 
@@ -233,6 +284,70 @@ def _strip_duo_labels_and_apply_positions(prompt_text, pos_a="", pos_b=""):
         text,
         flags=re.DOTALL | re.IGNORECASE,
     ).strip()
+
+
+_SHOT_TAG_PATTERNS = [
+    r"\bfull[- ]body\b",
+    r"\bentire figure\b",
+    r"\bfull[- ]length(?:\s+shot)?\b",
+    r"\bknee[- ]up\b",
+    r"\bwaist[- ]up\b",
+    r"\bupper[- ]body(?:\s+portrait)?\b",
+    r"\bhead and upper torso visible\b",
+    r"\bchest[- ]up\b",
+    r"\bbust(?:\s+shot|\s+portrait)?\b",
+    r"\bclose[- ]up\b",
+    r"\bclose framing\b",
+    r"\bportrait\b",
+]
+
+_ANGLE_TAG_PATTERNS = [
+    r"\bfront view\b",
+    r"\bfront[- ]facing\b",
+    r"\bstraight[- ]on(?:\s+perspective|\s+view)?\b",
+    r"\bside view\b",
+    r"\bprofile\b",
+    r"\bthree[- ]quarter(?:\s+view)?\b",
+    r"\bfrom above\b",
+    r"\bhigh[- ]angle\b",
+    r"\bfrom below\b",
+    r"\blow[- ]angle\b",
+    r"\bfrom behind\b",
+    r"\bback view\b",
+    r"\bdutch angle\b",
+    r"\bupside[- ]down\b",
+    r"\boverhead(?:\s+view)?\b",
+    r"\bbird'?s[- ]eye view\b",
+    r"\bworm'?s[- ]eye view\b",
+    r"\beye[- ]level\b",
+]
+
+
+def _strip_shot_and_angle_tags(prompt_text, strip_shot=False, strip_angle=False):
+    text = str(prompt_text or "")
+    if not text.strip() or (not strip_shot and not strip_angle):
+        return text
+
+    patterns = []
+    if strip_shot:
+        patterns.extend(_SHOT_TAG_PATTERNS)
+    if strip_angle:
+        patterns.extend(_ANGLE_TAG_PATTERNS)
+
+    combined = re.compile(r"(?i)(?<!\w)(?:%s)(?!\w)" % "|".join(patterns))
+    out_lines = []
+    for line in text.splitlines():
+        if re.match(r"^\s*#\s*---.*---\s*$", line):
+            out_lines.append(line)
+            continue
+        parts = [p.strip() for p in re.split(r",(?![^()]*\))", line)]
+        kept = [p for p in parts if p and not combined.search(re.sub(r"[()]", "", p))]
+        out_lines.append(", ".join(kept))
+
+    cleaned = "\n".join(out_lines)
+    cleaned = re.sub(r"[ \t]*,[ \t]*,", ",", cleaned)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
+    return cleaned.strip()
 
 
 @PromptServer.instance.routes.get("/omni/director/models_list")
@@ -411,6 +526,72 @@ async def omni_director_post_lora_favorites(request):
         return web.json_response({"success": False, "error": str(exc)}, status=400)
 
 
+@PromptServer.instance.routes.post("/omni/director/extract_pose_from_image")
+async def omni_director_extract_pose_from_image(request):
+    import urllib.request
+    import urllib.error
+
+    try:
+        body = await request.json()
+        img_b64 = str(body.get("image_base64") or "").strip()
+        if not img_b64:
+            return web.json_response({"success": False, "error": "画像データが空です"}, status=400)
+
+        provider = str(body.get("llm_provider") or "Ollama (Local)").strip()
+        base_model = str(body.get("llm_model") or "qwen3.5:9b").strip()
+        vl_model = str(body.get("vl_llm_model") or "").strip()
+        auto_switch = bool(body.get("vl_auto_switch", True))
+
+        model_used = vl_model if (auto_switch and vl_model) else base_model
+        if provider != "Ollama (Local)":
+            return web.json_response(
+                {"success": False, "error": "画像からの構図抽出は現在 Ollama (Local) のみ対応しています"},
+                status=400,
+            )
+
+        payload = {
+            "model": model_used,
+            "stream": False,
+            "keep_alive": 0,
+            "options": {"temperature": 0.2},
+            "messages": [
+                {
+                    "role": "system",
+                    "content": (
+                        "Analyze the reference pose image carefully and output ONLY concise comma-separated English tags. "
+                        "ALWAYS explicitly identify the camera vertical angle (from below / low angle, eye-level, or from above / high angle) "
+                        "by checking if the underside of the chin, torso, or feet are visible. "
+                        "ALWAYS specify: shot framing (full body / upper body / etc.), body orientation (front / three-quarter / side), "
+                        "which arm is raised or extended using viewer's perspective (e.g., viewer's left arm extended forward), "
+                        "leg stance (standing straight / wide stance / kneeling / crouching / jumping), hand shape, and gaze direction. "
+                        "Do NOT mention gender, age, hair, clothing, colors, weapons, props, held objects, or quality tags."
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": "Describe the framing, angle, and pose of this reference image.",
+                    "images": [img_b64],
+                },
+            ],
+        }
+
+        req = urllib.request.Request(
+            "http://127.0.0.1:11434/api/chat",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=180) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+
+        content = str(((raw.get("message") or {}).get("content")) or "").strip()
+        return web.json_response({"success": True, "prompt": content, "model_used": model_used})
+    except urllib.error.URLError as exc:
+        return web.json_response({"success": False, "error": f"Ollama接続エラー: {exc}"}, status=502)
+    except Exception as exc:
+        return web.json_response({"success": False, "error": str(exc)}, status=500)
+
+
 class OmniPromptDirector(AnimaPromptDirector):
     """
     Anima Prompt Director / Dataset Stacker / Character Extractor を統合し、
@@ -435,15 +616,18 @@ class OmniPromptDirector(AnimaPromptDirector):
                 "part_lower": ("BOOLEAN", {"default": True}),
                 "part_legs": ("BOOLEAN", {"default": True}),
                 "full_back_view": ("BOOLEAN", {"default": False}),
-                "shot_choice": (["全身", "膝上", "腰上", "上半身", "胸上", "顔"], {"default": "上半身"}),
-                "angle_choice": (["正面", "横から", "斜め前", "斜め後ろ", "上から", "下から", "後ろから", "ダッチアングル", "逆さま", "真上", "真下"], {"default": "正面"}),
+                "shot_choice": (["指定なし", "全身", "膝上", "腰上", "上半身", "胸上", "顔"], {"default": "全身"}),
+                "angle_choice": (["指定なし", "正面", "横から", "斜め前", "斜め後ろ", "上から", "下から", "後ろから", "ダッチアングル", "逆さま", "真上", "真下"], {"default": "正面"}),
                 "quality_prompt": ("STRING", {"multiline": True, "default": ""}),
+                "free_tags_en": ("STRING", {"multiline": True, "default": ""}),
                 "scene_prompt": ("STRING", {"multiline": True, "default": ""}),
                 "background_only": ("BOOLEAN", {"default": False}),
 
                 "llm_provider": (["None (Raw Tag)", "Gemini (Cloud)", "ChatGPT (OpenAI)", "Ollama (Local)"], {"default": "None (Raw Tag)"}),
                 "llm_api_key": ("STRING", {"default": "", "multiline": False}),
                 "llm_model": ("STRING", {"default": "gemini-3.8-flash", "multiline": False}),
+                "vl_llm_model": ("STRING", {"default": "", "multiline": False}),
+                "vl_auto_switch": ("BOOLEAN", {"default": True}),
                 "creative_mode": (["オフ", "控えめ (光・空気感)", "リッチ (小物・情景追加)"], {"default": "オフ"}),
                 "convert_all_to_natural": ("BOOLEAN", {"default": False}),
 
@@ -536,9 +720,23 @@ class OmniPromptDirector(AnimaPromptDirector):
                 cur_model, cur_clip = loader.load_lora(cur_model, cur_clip, name, strength, strength)
                 print(f"[OmniPromptDirector] Applied LoRA: {name} (strength={strength:.2f})")
             except Exception as exc:
-                print(f"[OmniPromptDirector] Failed to load LoRA '{name}': {exc}")
+                full_path = _resolve_lora_or_lycoris_path("loras", name)
+                if full_path and os.path.isfile(full_path):
+                    import comfy.utils
+                    import comfy.sd
+                    lora_sd = comfy.utils.load_torch_file(full_path, safe_load=True)
+                    cur_model, cur_clip = comfy.sd.load_lora_for_models(cur_model, cur_clip, lora_sd, strength, strength)
+                    print(f"[OmniPromptDirector] Applied LoRA (fallback path): {name} (strength={strength:.2f})")
+                else:
+                    print(f"[OmniPromptDirector] Failed to load LoRA '{name}': {exc}")
 
         return cur_model, cur_clip
+        
+    def _resolve_llm_model(self, llm_model, vl_llm_model="", vl_auto_switch=True, has_image=False):
+        vl_name = str(vl_llm_model or "").strip()
+        if has_image and bool(vl_auto_switch) and vl_name:
+            return vl_name
+        return llm_model
 
     def execute_omni_director(
         self,
@@ -556,11 +754,14 @@ class OmniPromptDirector(AnimaPromptDirector):
         shot_choice="上半身",
         angle_choice="正面",
         quality_prompt="",
+        free_tags_en="",
         scene_prompt="",
         background_only=False,
         llm_provider="None (Raw Tag)",
         llm_api_key="",
         llm_model="gemini-3.8-flash",
+        vl_llm_model="",
+        vl_auto_switch=True,
         creative_mode="オフ",
         convert_all_to_natural=False,
         enable_negative=True,
@@ -632,6 +833,8 @@ class OmniPromptDirector(AnimaPromptDirector):
             }
 
         effective_quality_prompt = "" if llm_provider == "None (Raw Tag)" else quality_prompt
+        norm_shot = "" if shot_choice == "指定なし" else shot_choice
+        norm_angle = "" if angle_choice == "指定なし" else angle_choice
 
         res = self.direct_and_encode(
             model=patched_model,
@@ -645,6 +848,7 @@ class OmniPromptDirector(AnimaPromptDirector):
             part_legs=part_legs,
             full_back_view=full_back_view,
             quality_prompt=effective_quality_prompt,
+            free_tags_en=free_tags_en,
             scene_prompt=scene_prompt,
             llm_provider=llm_provider,
             llm_api_key=llm_api_key,
@@ -656,8 +860,8 @@ class OmniPromptDirector(AnimaPromptDirector):
             negative_prompt=negative_prompt,
             lock_final_prompt=lock_final_prompt,
             final_positive_prompt=final_positive_prompt,
-            shot_choice=shot_choice,
-            angle_choice=angle_choice,
+            shot_choice=norm_shot,
+            angle_choice=norm_angle,
             character_tag_selection=character_tag_selection,
             scene_translation_source=scene_translation_source,
             scene_translation_text=scene_translation_text,
@@ -683,13 +887,27 @@ class OmniPromptDirector(AnimaPromptDirector):
         ui_data = res.get("ui", {})
         final_txt = ui_data.get("final_text", [""])[0]
         m_out, c_out, pos_cond, neg_cond = res["result"]
+        updated = False
         if person_mode == "2人用" and final_txt:
             formatted_txt = _strip_duo_labels_and_apply_positions(final_txt, pos_a=pos_a, pos_b=pos_b)
             if formatted_txt != final_txt:
                 final_txt = formatted_txt
-                ui_data["final_text"] = [final_txt]
-                ui_data["positive_used"] = [final_txt]
-                pos_cond = clip.encode_from_tokens_scheduled(clip.tokenize(final_txt))
+                updated = True
+
+        stripped_txt = _strip_shot_and_angle_tags(
+            final_txt,
+            strip_shot=(shot_choice == "指定なし"),
+            strip_angle=(angle_choice == "指定なし"),
+        )
+        if stripped_txt != final_txt:
+            final_txt = stripped_txt
+            updated = True
+
+        if updated:
+            ui_data["final_text"] = [final_txt]
+            ui_data["positive_used"] = [final_txt]
+            pos_cond = c_out.encode_from_tokens_scheduled(c_out.tokenize(final_txt or " "))
+
         return {
             "ui": ui_data,
             "result": (m_out, c_out, pos_cond, neg_cond, final_txt),
