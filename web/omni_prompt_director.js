@@ -474,9 +474,12 @@ app.registerExtension({
                     if (name === "final_positive_prompt") modeBuffers.llm.positive = String(value ?? "");
                     if (name === "negative_prompt") modeBuffers.llm.negative = String(value ?? "");
                     if (name === "lock_final_prompt") modeBuffers.llm.locked = value === true;
+                    if (name === "quality_prompt") qualityBuffers.llm = String(value ?? "");
                 } else if (lastGenerationTopTab === "normal") {
                     if (name === "final_positive_prompt") modeBuffers.normal.positive = String(value ?? "");
                     if (name === "negative_prompt") modeBuffers.normal.negative = String(value ?? "");
+                } else if (lastGenerationTopTab === "stacker") {
+                    if (name === "quality_prompt") qualityBuffers.stacker = String(value ?? "");
                 }
 
                 if (invalidate && lastGenerationTopTab === "llm") {
@@ -1122,7 +1125,7 @@ app.registerExtension({
                                 const cleanTag = String(item.text || "").trim().replace(/^[,\s]+|[,\s]+$/g, "");
                                 if (!cleanTag) return;
                                 if (topTab === "stacker") {
-                                    const current = String(qualityBuffers.stacker ?? get("quality_prompt")?.value ?? "").trim().replace(/[,\s]+$/g, "");
+                                    const current = String(get("quality_prompt")?.value ?? "").trim().replace(/[,\s]+$/g, "");
                                     const nextValue = current ? `${current}, ${cleanTag}` : cleanTag;
                                     qualityBuffers.stacker = nextValue;
                                     set("quality_prompt", nextValue, false);
@@ -3129,6 +3132,12 @@ app.registerExtension({
             node.onConfigure = function () {
                 const res = prevConfigure?.apply(this, arguments);
                 queueMicrotask(() => {
+                    const qVal = String(get("quality_prompt")?.value ?? "");
+                    if (isStacker) {
+                        qualityBuffers.stacker = qVal;
+                    } else if (prov !== "None (Raw Tag)") {
+                        qualityBuffers.llm = qVal;
+                    }
                     const isStacker = get("director_work_mode")?.value === "stacker";
                     const prov = get("llm_provider")?.value;
                     if (isStacker) {
