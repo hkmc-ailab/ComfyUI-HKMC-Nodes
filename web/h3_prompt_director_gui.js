@@ -121,6 +121,8 @@ function h3ParseClipSettings(value) {
 if (!window._h3_gui_queue_hooked) {
     window._h3_gui_queue_hooked = true;
     const origToPrompt = app.graphToPrompt;
+    const h3RollSeed = () => Math.floor(Math.random() * 1125899906842624) + 1;
+
     app.graphToPrompt = async function () {
         const res = await origToPrompt.apply(this, arguments);
         const p = res.output;
@@ -128,62 +130,63 @@ if (!window._h3_gui_queue_hooked) {
 
         for (const [id, node] of Object.entries(p)) {
             if (node.class_type === "H3PromptDirector_MV" || node.class_type === "H3PromptDirectorGUI") {
-                let jsonStr = node.inputs["clips_data_json"];
-                if (jsonStr) {
-                    try {
-                        let data = h3ParseClipSettings(jsonStr);
-                        if (!data.cache_settings) data.cache_settings = {};
-                        
-                        let hasChanged = false;
-                        for (let i = 1; i <= 14; i++) {
-                            if (!data.cache_settings[i]) continue;
-                            
-                            if (data.cache_settings[i].seed === -1) {
-                                let newSeed = Math.floor(Math.random() * 1125899906842624) + 1;
-                                data.cache_settings[i].seed = newSeed;
-                                data.cache_settings[i].last_seed = newSeed;
-                                hasChanged = true;
-                                
-                                const gNode = app.graph.getNodeById(Number(id));
-                                if (gNode) {
-                                    const w = gNode.widgets?.find(w => w.name === "clips_data_json");
-                                    if (w) {
-                                        let wData = h3ParseClipSettings(w.value);
-                                        if (!wData.cache_settings) wData.cache_settings = {};
-                                        if (!wData.cache_settings[i]) wData.cache_settings[i] = { seed: -1, save_latent: false };
-                                        wData.cache_settings[i].last_seed = newSeed;
-                                        w.value = JSON.stringify(wData);
-                                        needsUiUpdate = true;
-                                    }
-                                }
-                            } else {
-                                data.cache_settings[i].last_seed = data.cache_settings[i].seed;
-                                const gNode = app.graph.getNodeById(Number(id));
-                                if (gNode) {
-                                    const w = gNode.widgets?.find(w => w.name === "clips_data_json");
-                                    if (w) {
-                                        let wData = h3ParseClipSettings(w.value);
-                                        if (!wData.cache_settings) wData.cache_settings = {};
-                                        if (!wData.cache_settings[i]) wData.cache_settings[i] = { seed: -1, save_latent: false };
-                                        wData.cache_settings[i].last_seed = data.cache_settings[i].seed;
-                                        w.value = JSON.stringify(wData);
-                                        needsUiUpdate = true;
-                                    }
-                                }
+                const jsonStr = node.inputs["clips_data_json"];
+                if (!jsonStr) continue;
+                try {
+                    const data = h3ParseClipSettings(jsonStr);
+                    if (!data.cache_settings) data.cache_settings = {};
+
+                    const gNode = app.graph.getNodeById(Number(id));
+                    const w = gNode?.widgets?.find(ww => ww.name === "clips_data_json");
+                    const wData = w ? h3ParseClipSettings(w.value) : null;
+                    if (wData && !wData.cache_settings) wData.cache_settings = {};
+
+                    let hasChanged = false;
+                    for (let i = 1; i <= 7; i++) {
+                        const key = String(i);
+                        const entry = data.cache_settings[key] || data.cache_settings[i] || {};
+                        const mode = entry.mode === "fixed" || entry.locked ? "fixed" : "random";
+
+                        if (mode === "fixed") continue;
+
+                        const newSeed = h3RollSeed();
+                        data.cache_settings[key] = {
+                            seed: newSeed,
+                            last_seed: newSeed,
+                            mode: "random",
+                            locked: false,
+                        };
+                        hasChanged = true;
+
+                        if (wData) {
+                            const wEntry = wData.cache_settings[key] || wData.cache_settings[i] || {};
+                            const wMode = wEntry.mode === "fixed" || wEntry.locked ? "fixed" : "random";
+                            if (wMode !== "fixed") {
+                                wData.cache_settings[key] = {
+                                    seed: newSeed,
+                                    last_seed: newSeed,
+                                    mode: "random",
+                                    locked: false,
+                                };
+                                needsUiUpdate = true;
                             }
                         }
-                        if (hasChanged) {
-                            node.inputs["clips_data_json"] = JSON.stringify(data);
-                        }
-                    } catch(e) { console.error(e); }
-                }
+                    }
+
+                    if (hasChanged) {
+                        node.inputs["clips_data_json"] = JSON.stringify(data);
+                    }
+                    if (w && wData && needsUiUpdate) {
+                        w.value = JSON.stringify(wData);
+                    }
+                } catch (e) { console.error(e); }
             }
         }
-        
+
         if (needsUiUpdate) {
             document.dispatchEvent(new CustomEvent("h3_seeds_updated"));
         }
-        
+
         return res;
     };
 }
@@ -5163,89 +5166,130 @@ app.registerExtension({
                         infoBox.style.cssText = "background:#1e2430; border:1px solid #324765; border-radius:6px; padding:10px; margin-bottom:12px;";
                         const infoText = document.createElement("div");
                         infoText.style.cssText = "font-size:11px; color:#c0d1e3; line-height:1.5;";
-                        infoText.innerHTML = "クリップ生成専用のSeed / Latent管理です。<br>ベース生成のSeed管理はSeed (rgthree)でお願いします。";
+                        infoText.innerHTML = "ベース生成（LatentUpscale含む）およびクリップ生成（C1〜C6）のSeedです。";
                         infoBox.appendChild(infoText);
                         card.appendChild(infoBox);
 
                         if (!clipData.cache_settings) clipData.cache_settings = {};
 
-                        let enabledCount = 0;
-                        for (let i = 1; i <= 10; i++) {
-                            if (wMap[`c${i}_enabled`] && wMap[`c${i}_enabled`].value) {
-                                enabledCount++;
-                                
-                                if (!clipData.cache_settings[i]) {
-                                    clipData.cache_settings[i] = { seed: -1, last_seed: null, save_latent: false };
-                                }
-                                const cInfo = clipData.cache_settings[i];
+                        const cacheRows = [
+                            { idx: 1, label: "Base", color: "#5bb3f5" },
+                            { idx: 2, label: "C1", color: "#facc15" },
+                            { idx: 3, label: "C2", color: "#facc15" },
+                            { idx: 4, label: "C3", color: "#facc15" },
+                            { idx: 5, label: "C4", color: "#facc15" },
+                            { idx: 6, label: "C5", color: "#facc15" },
+                            { idx: 7, label: "C6", color: "#facc15" },
+                        ];
 
-                                const row = document.createElement("div");
-                                row.style.cssText = "display:flex; align-items:center; gap:6px; background:#14161b; padding:6px 10px; border-radius:6px; border:1px solid #242730; margin-bottom:6px;";
-                                
-                                const badge = document.createElement("div");
-                                badge.style.cssText = "flex: 0 0 24px; font-size:11px; font-weight:bold; color:#8bb4dc; user-select:none; text-align:center;";
-                                badge.textContent = `[${i}]`;
+                        const rollSeed = () => Math.floor(Math.random() * 1125899906842624) + 1;
 
-                                const lblSeed = document.createElement("span");
-                                lblSeed.textContent = "Seed:";
-                                lblSeed.style.cssText = "font-size:10px; color:#9aa0a6; margin-left:4px;";
+                        for (const def of cacheRows) {
+                            const i = def.idx;
+                            const existing = clipData.cache_settings[i] || clipData.cache_settings[String(i)];
+                            const initSeed = (typeof existing?.seed === "number" && existing.seed > 0)
+                                ? existing.seed
+                                : (typeof existing?.last_seed === "number" && existing.last_seed > 0 ? existing.last_seed : rollSeed());
+                            const initMode = existing?.mode === "fixed" || existing?.locked ? "fixed" : "random";
 
-                                const inpSeed = document.createElement("input");
-                                inpSeed.type = "text";
-                                inpSeed.value = cInfo.seed;
-                                inpSeed.style.cssText = "flex: 0 0 120px; background:#08090b; border:1px solid #383e4c; border-radius:4px; color:#ffffff; font-family:Consolas, monospace; font-size:11px; padding:4px 6px; outline:none;";
-                                inpSeed.oninput = () => {
-                                    const val = inpSeed.value.replace(/[^0-9-]/g, "");
-                                    cInfo.seed = val ? parseInt(val) : -1;
-                                    saveClipData();
-                                };
+                            clipData.cache_settings[i] = {
+                                seed: initSeed,
+                                last_seed: initSeed,
+                                mode: initMode,
+                                locked: initMode === "fixed",
+                            };
+                            const cInfo = clipData.cache_settings[i];
 
-                                const btnRand = document.createElement("button");
-                                btnRand.textContent = "🎲 ランダム";
-                                btnRand.title = "Seedを -1 (ランダム) にリセットします";
-                                btnRand.style.cssText = "background:#20242c; border:1px solid #383e4c; color:#dbe0e6; font-size:10px; font-weight:bold; padding:4px 8px; border-radius:4px; cursor:pointer;";
-                                btnRand.onclick = () => {
-                                    cInfo.seed = -1;
-                                    inpSeed.value = -1;
-                                    saveClipData();
-                                };
+                            const row = document.createElement("div");
+                            row.style.cssText = "display:flex; align-items:center; gap:6px; flex-wrap:wrap; background:#14161b; padding:6px 10px; border-radius:6px; border:1px solid #242730; margin-bottom:6px;";
 
-                                const btnFix = document.createElement("button");
-                                btnFix.textContent = cInfo.last_seed ? `♻️ 固定 (${cInfo.last_seed})` : "♻️ 固定";
-                                btnFix.disabled = !cInfo.last_seed;
-                                btnFix.title = cInfo.last_seed ? "前回の生成で使われた数値で固定してスキップ可能にします" : "まだ生成されていません";
-                                btnFix.style.cssText = `background:#20242c; border:1px solid #383e4c; color:${cInfo.last_seed ? '#dbe0e6' : '#555'}; font-size:10px; font-weight:bold; padding:4px 8px; border-radius:4px; cursor:${cInfo.last_seed ? 'pointer' : 'not-allowed'};`;
-                                btnFix.onclick = () => {
-                                    if (cInfo.last_seed) {
-                                        cInfo.seed = cInfo.last_seed;
-                                        inpSeed.value = cInfo.last_seed;
-                                        saveClipData();
-                                    }
-                                };
+                            const badge = document.createElement("div");
+                            badge.style.cssText = `flex: 0 0 38px; font-size:11px; font-weight:bold; color:${def.color}; user-select:none; text-align:center;`;
+                            badge.textContent = def.label;
 
-                                const lblLatent = document.createElement("label");
-                                lblLatent.style.cssText = "display:flex; align-items:center; gap:4px; font-size:10px; font-weight:bold; color:#ffcc00; cursor:pointer; margin-left:auto;";
-                                const chkLatent = document.createElement("input");
-                                chkLatent.type = "checkbox";
-                                chkLatent.checked = cInfo.save_latent;
-                                chkLatent.onchange = () => {
-                                    cInfo.save_latent = chkLatent.checked;
-                                    saveClipData();
-                                };
-                                lblLatent.append(chkLatent, document.createTextNode("💾 Latentをキャッシュ保存"));
+                            const lblSeed = document.createElement("span");
+                            lblSeed.textContent = "Seed:";
+                            lblSeed.style.cssText = "font-size:10px; color:#9aa0a6; margin-left:2px;";
 
-                                row.append(badge, lblSeed, inpSeed, btnRand, btnFix, lblLatent);
-                                card.appendChild(row);
-                            }
+                            const inpSeed = document.createElement("input");
+                            inpSeed.type = "text";
+                            inpSeed.value = String(cInfo.seed);
+                            inpSeed.style.cssText = "flex: 0 0 135px; background:#08090b; border:1px solid #383e4c; border-radius:4px; color:#ffffff; font-family:Consolas, monospace; font-size:11px; padding:4px 6px; outline:none;";
+
+                            const lblMode = document.createElement("span");
+                            lblMode.textContent = "モード選択：";
+                            lblMode.style.cssText = "font-size:10px; color:#9aa0a6; margin-left:6px; user-select:none;";
+
+                            const btnRand = document.createElement("button");
+                            btnRand.type = "button";
+                            btnRand.textContent = "🎲 ランダム";
+                            btnRand.title = "生成後に毎回ランダムSeedへ更新します（Seed値は変更しません）";
+                            btnRand.style.cssText = "background:#20242c; border:1px solid #383e4c; color:#dbe0e6; font-size:10px; font-weight:bold; padding:4px 8px; border-radius:4px; cursor:pointer;";
+
+                            const btnFix = document.createElement("button");
+                            btnFix.type = "button";
+                            btnFix.textContent = "♻️ Seed固定";
+                            btnFix.title = "現在のSeedを固定します";
+                            btnFix.style.cssText = "background:#20242c; border:1px solid #383e4c; color:#dbe0e6; font-size:10px; font-weight:bold; padding:4px 8px; border-radius:4px; cursor:pointer;";
+
+                            const spacer = document.createElement("span");
+                            spacer.style.cssText = "display:inline-block; width:24px; flex:0 0 24px;";
+
+                            const btnNew = document.createElement("button");
+                            btnNew.type = "button";
+                            btnNew.textContent = "🎲 New";
+                            btnNew.title = "現在のモードを維持したまま新しいSeedを抽選します";
+                            btnNew.style.cssText = "background:#20242c; border:1px solid #383e4c; color:#dbe0e6; font-size:10px; font-weight:bold; padding:4px 8px; border-radius:4px; cursor:pointer;";
+
+                            const applyModeUI = () => {
+                                const isFixed = cInfo.mode === "fixed";
+                                btnFix.style.background = isFixed ? "#164e36" : "#20242c";
+                                btnFix.style.borderColor = isFixed ? "#2ea06b" : "#383e4c";
+                                btnFix.style.color = isFixed ? "#b7f7d8" : "#dbe0e6";
+
+                                btnRand.style.background = !isFixed ? "#183247" : "#20242c";
+                                btnRand.style.borderColor = !isFixed ? "#4384b4" : "#383e4c";
+                                btnRand.style.color = !isFixed ? "#cfe8ff" : "#dbe0e6";
+                            };
+
+                            inpSeed.oninput = () => {
+                                const digits = inpSeed.value.replace(/[^0-9]/g, "");
+                                const parsed = digits ? parseInt(digits, 10) : rollSeed();
+                                const safeSeed = Number.isFinite(parsed) && parsed > 0 ? parsed : rollSeed();
+                                cInfo.seed = safeSeed;
+                                cInfo.last_seed = safeSeed;
+                                saveClipData();
+                            };
+
+                            btnRand.onclick = () => {
+                                cInfo.mode = "random";
+                                cInfo.locked = false;
+                                applyModeUI();
+                                saveClipData();
+                            };
+
+                            btnFix.onclick = () => {
+                                cInfo.mode = "fixed";
+                                cInfo.locked = true;
+                                cInfo.last_seed = cInfo.seed;
+                                applyModeUI();
+                                saveClipData();
+                            };
+
+                            btnNew.onclick = () => {
+                                const nextSeed = rollSeed();
+                                cInfo.seed = nextSeed;
+                                cInfo.last_seed = nextSeed;
+                                cInfo.locked = cInfo.mode === "fixed";
+                                inpSeed.value = String(nextSeed);
+                                applyModeUI();
+                                saveClipData();
+                            };
+
+                            applyModeUI();
+                            row.append(badge, lblSeed, inpSeed, lblMode, btnRand, btnFix, spacer, btnNew);
+                            card.appendChild(row);
                         }
-                        
-                        if (enabledCount === 0) {
-                            const msg = document.createElement("div");
-                            msg.style.cssText = "font-size:11px; color:#888; padding:10px;";
-                            msg.textContent = "有効なクリップがありません。「クリップ」タブで有効にしてください。";
-                            card.appendChild(msg);
-                        }
-                        
                         contentArea.appendChild(card);
                     }
                 };
