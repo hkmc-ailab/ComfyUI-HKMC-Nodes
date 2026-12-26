@@ -3,11 +3,15 @@ import random
 import folder_paths
 import torch
 
-class H3MetaSeed(int):
-    def __new__(cls, value, save_latent=False):
-        obj = super().__new__(cls, value)
-        obj.save_latent = save_latent
-        return obj
+
+def _safe_int(value, default=-1):
+    if value is None or value == "":
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
 
 class H3SeedHub:
     @classmethod
@@ -20,20 +24,16 @@ class H3SeedHub:
     CATEGORY = "MiniMax_H3/Utilities"
 
     def dispatch(self, clip_control):
-        settings = clip_control.get("cache_settings", {})
+        settings = clip_control.get("cache_settings", {}) if isinstance(clip_control, dict) else {}
         out = []
         for i in range(1, 65):
-            c_info = settings.get(str(i), {})
-            seed_val = int(c_info.get("seed", -1))
-            save_latent = bool(c_info.get("save_latent", False))
-            
+            c_info = settings.get(str(i)) or settings.get(i) or {}
+            seed_val = _safe_int(c_info.get("seed"), -1)
             if seed_val == -1:
                 seed_val = random.randint(1, 1125899906842624)
-                save_latent = False
-                
-            meta_seed = H3MetaSeed(seed_val, save_latent=save_latent)
-            out.append(meta_seed)
+            out.append(int(seed_val))
         return tuple(out)
+
 
 class H3LatentCacher:
     @classmethod
@@ -42,54 +42,68 @@ class H3LatentCacher:
             "required": {
                 "seed": ("INT", {"forceInput": True}),
                 "clip_index": ("INT", {"default": 1, "min": 1, "max": 64}),
+                "save_latent": ("BOOLEAN", {"default": True}),
             },
             "optional": {
                 "latent": ("LATENT", {"lazy": True}),
-            }
+            },
         }
 
     RETURN_TYPES = ("LATENT",)
     FUNCTION = "process"
     CATEGORY = "MiniMax_H3/Utilities"
 
-    def check_lazy_status(self, seed, clip_index, latent=None):
-        seed_val = int(seed)
-        save_latent = getattr(seed, "save_latent", False)
-        
+    @classmethod
+    def IS_CHANGED(cls, seed, clip_index, save_latent=True, latent=None):
+        seed_val = _safe_int(seed, -1)
+        clip_val = _safe_int(clip_index, 1)
         cache_dir = os.path.join(folder_paths.get_output_directory(), "h3_latents")
-        file_path = os.path.join(cache_dir, f"clip{clip_index}_seed{seed_val}.pt")
+        file_path = os.path.join(cache_dir, f"clip{clip_val}_seed{seed_val}.pt")
+        if bool(save_latent) and seed_val >= 0 and os.path.exists(file_path):
+            return f"hit:{clip_val}:{seed_val}"
+        return f"miss:{clip_val}:{seed_val}"
 
-        if save_latent and os.path.exists(file_path):
+    def check_lazy_status(self, seed, clip_index, save_latent=True, latent=None):
+        seed_val = _safe_int(seed, -1)
+        clip_val = _safe_int(clip_index, 1)
+        cache_dir = os.path.join(folder_paths.get_output_directory(), "h3_latents")
+        file_path = os.path.join(cache_dir, f"clip{clip_val}_seed{seed_val}.pt")
+        if bool(save_latent) and seed_val >= 0 and os.path.exists(file_path):
             return []
-        
         return ["latent"]
 
-    def process(self, seed, clip_index, latent=None):
-        seed_val = int(seed)
-        save_latent = getattr(seed, "save_latent", False)
-        
+    def process(self, seed, clip_index, save_latent=True, latent=None):
+        seed_val = _safe_int(seed, -1)
+        clip_val = _safe_int(clip_index, 1)
         cache_dir = os.path.join(folder_paths.get_output_directory(), "h3_latents")
         os.makedirs(cache_dir, exist_ok=True)
-        file_path = os.path.join(cache_dir, f"clip{clip_index}_seed{seed_val}.pt")
+        file_path = os.path.join(cache_dir, f"clip{clip_val}_seed{seed_val}.pt")
 
-        if save_latent and os.path.exists(file_path):
-            print(f"[H3 Latent Cacher] 🟢 Cache HIT for Clip {clip_index} (Seed: {seed_val}) - Sampler completely SKIPPED!")
-            try:
-                loaded_latent = torch.load(file_path, weights_only=False)
-                return (loaded_latent, )
-            except Exception as e:
-                print(f"[H3 Latent Cacher] ⚠️ Failed to load cache: {e}")
+        if bool(save_latent) and seed_val >= 0 and os.path.exists(file_path):
+            print(f"[H3 Latent Cacher] 🟢 Cache HIT for Clip {clip_val} (Seed: {seed_val})")
+            loaded_latent = torch.load(file_path, weights_only=False)
+            return (loaded_latent,)
 
         if latent is not None:
-            if save_latent and not os.path.exists(file_path):
-                try:
-                    torch.save(latent, file_path)
-                    print(f"[H3 Latent Cacher] 💾 Saved new cache for Clip {clip_index} (Seed: {seed_val})")
-                except Exception as e:
-                    print(f"[H3 Latent Cacher] ⚠️ Failed to save cache: {e}")
-            return (latent, )
+            if bool(save_latent) and seed_val >= 0:
+                torch.save(latent, file_path)
+                print(f"[H3 Latent Cacher] 💾 Saved cache for Clip {clip_val} (Seed: {seed_val})")
+            return (latent,)
 
-        return ({"samples": torch.zeros((1, 4, 8, 8))}, )
+        return ({"samples": torch.zeros((1, 4, 8, 8))},)
+        
+    from aiohttp import web
+    from server import PromptServer
+
+
+    @PromptServer.instance.routes.get("/h3/latent_cache/check")
+    async def h3_latent_cache_check(request):
+        clip_index = _safe_int(request.query.get("clip_index"), 1)
+        seed_val = _safe_int(request.query.get("seed"), -1)
+        cache_dir = os.path.join(folder_paths.get_output_directory(), "h3_latents")
+        file_path = os.path.join(cache_dir, f"clip{clip_index}_seed{seed_val}.pt")
+        exists = seed_val >= 0 and os.path.exists(file_path)
+        return web.json_response({"exists": exists, "path": file_path})
 
 class H3LatentLoader:
     @classmethod

@@ -1,6 +1,7 @@
 import os
 import re
 import json
+import random
 import base64
 import asyncio
 import mimetypes
@@ -5253,8 +5254,28 @@ class H3PromptDirectorGUI:
                       for key, value in parsed.items() if isinstance(value, str)}
             clip_prompt_json = json.dumps(parsed, ensure_ascii=False)
 
+        raw_cache = clips_data.get("cache_settings", {})
+        clean_cache = {}
+        if isinstance(raw_cache, dict):
+            for k, v in raw_cache.items():
+                if not isinstance(v, dict):
+                    continue
+                raw_seed = v.get("seed", 0)
+                try:
+                    seed_int = int(raw_seed)
+                except (TypeError, ValueError):
+                    seed_int = 0
+                if seed_int < 0:
+                    seed_int = random.randint(1, 1125899906842624)
+                mode = "fixed" if (v.get("mode") == "fixed" or v.get("locked") is True) else "random"
+                clean_cache[str(k)] = {
+                    "seed": seed_int,
+                    "mode": mode,
+                    "locked": mode == "fixed",
+                }
+
         clip_control = {
-            "cache_settings": clips_data.get("cache_settings", {}),
+            "cache_settings": clean_cache,
             "prompts": parsed,
         }
 
