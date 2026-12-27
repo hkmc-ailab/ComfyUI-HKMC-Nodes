@@ -237,20 +237,15 @@ def _save_video_encoded(
     depth = _detect_bit_depth(images, bit_depth)
     a_enc = _resolve_audio_encoder(c_mode, audio_codec)
     q_val = max(0, min(51, int(quality)))
-    meta_embedded = False
 
     if not ffmpeg:
         _save_frames_mp4_opencv(images, fps_val, out_path)
         return False
 
-    arr = images.detach().cpu().numpy()
-    if arr.ndim == 3:
-        arr = arr[None, ...]
-    frames, h, w, _ = arr.shape
-
     tmp_dir = tempfile.mkdtemp(prefix="h3_vm_")
     raw_mp4 = os.path.join(tmp_dir, "raw_video.mp4")
     wav_path = None
+    metadata_path = None
 
     try:
         _save_frames_mp4_opencv(images, fps_val, raw_mp4)
@@ -269,19 +264,56 @@ def _save_video_encoded(
                 wavfile.write(wav_path, sr, pcm)
                 has_audio = True
 
-        pix_fmt = "yuv420p10le" if (depth == 10 and v_enc in ("libx264", "libx265", "libvpx-vp9", "libsvtav1")) else "yuv420p"
-
-        cmd = [ffmpeg, "-y", "-i", raw_mp4]
-        if has_audio and wav_path:
-            cmd += ["-i", wav_path]
-
         meta_payload = {}
         if save_metadata:
             if prompt is not None:
                 meta_payload["prompt"] = prompt
             if isinstance(extra_pnginfo, dict):
-                for k, v in extra_pnginfo.items():
-                    meta_payload[k] = v
+                meta_payload.update(extra_pnginfo)
+
+        if meta_payload:
+            metadata_path = os.path.join(tmp_dir, "workflow_metadata.txt")
+
+            def _escape_ffmetadata(value):
+                value = str(value)
+                value = value.replace("\\", "\\\\")
+                value = value.replace(";", "\\;")
+                value = value.replace("#", "\\#")
+                value = value.replace("=", "\\=")
+                value = value.replace("\r", "")
+                value = value.replace("\n", "\\\n")
+                return value
+
+            with open(metadata_path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(";FFMETADATA1\n")
+                for key in ("prompt", "workflow"):
+                    if key in meta_payload:
+                        value = json.dumps(meta_payload[key], ensure_ascii=False, separators=(",", ":"))
+                        f.write(f"{key}={_escape_ffmetadata(value)}\n")
+                for key, value in meta_payload.items():
+                    if key in ("prompt", "workflow"):
+                        continue
+                    encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+                    f.write(f"{key}={_escape_ffmetadata(encoded)}\n")
+
+        pix_fmt = "yuv420p10le" if depth == 10 else "yuv420p"
+        cmd = [ffmpeg, "-y"]
+        if metadata_path:
+            cmd += ["-f", "ffmetadata", "-i", metadata_path]
+
+        video_input_index = 1 if metadata_path else 0
+        cmd += ["-i", raw_mp4]
+        audio_input_index = video_input_index + 1
+        if has_audio and wav_path:
+            cmd += ["-i", wav_path]
+
+        cmd += ["-map", f"{video_input_index}:v:0"]
+        if has_audio and wav_path:
+            cmd += ["-map", f"{audio_input_index}:a:0"]
+        else:
+            cmd += ["-an"]
+        if metadata_path:
+            cmd += ["-map_metadata", "0"]
 
         cmd += ["-c:v", v_enc, "-pix_fmt", pix_fmt]
         if v_enc in ("libx264", "libx265"):
@@ -295,39 +327,14 @@ def _save_video_encoded(
             cmd += ["-c:a", a_enc, "-b:a", str(audio_bitrate or "192k")]
             if crop_to_audio:
                 cmd += ["-shortest"]
-        else:
-            cmd += ["-an"]
-
-        MAX_META_ARG_CHARS = 16000
-        if meta_payload:
-            added_meta = False
-            if "workflow" in meta_payload:
-                wf_str = json.dumps(meta_payload["workflow"], ensure_ascii=False)
-                if len(wf_str) <= MAX_META_ARG_CHARS:
-                    cmd += ["-metadata", f"workflow={wf_str}"]
-                    added_meta = True
-            if "prompt" in meta_payload:
-                pr_str = json.dumps(meta_payload["prompt"], ensure_ascii=False)
-                if len(pr_str) <= MAX_META_ARG_CHARS:
-                    cmd += ["-metadata", f"prompt={pr_str}"]
-                    added_meta = True
-            if not added_meta:
-                meta_str = json.dumps(meta_payload, ensure_ascii=False)
-                if len(meta_str) <= MAX_META_ARG_CHARS:
-                    cmd += ["-metadata", f"comment={meta_str}"]
-                    added_meta = True
-            if not added_meta:
-                print("[HKMC-VideoManager] ℹ️ Metadata too large for CLI arg; skipping embed to avoid WinError 206")
-            meta_embedded = added_meta
 
         if c_mode == "MP4":
-            cmd += ["-movflags", "+faststart"]
+            cmd += ["-movflags", "+faststart+use_metadata_tags"]
 
         cmd += ["-r", str(fps_val), out_path]
-
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=240)
         if proc.returncode != 0 or not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
-            meta_embedded = False
+            print(f"[HKMC-VideoManager] ⚠️ ffmpeg encode error: {proc.stderr[-1000:]}")
             fallback_cmd = [ffmpeg, "-y", "-i", raw_mp4]
             if has_audio and wav_path:
                 fallback_cmd += ["-i", wav_path, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", str(q_val), "-c:a", "aac", "-b:a", str(audio_bitrate or "192k")]
@@ -340,7 +347,10 @@ def _save_video_encoded(
             if fb.returncode != 0:
                 print(f"[HKMC-VideoManager] ℹ️ ffmpeg fallback error: {fb.stderr[-300:]}")
                 _save_frames_mp4_opencv(images, fps_val, out_path)
-        return meta_embedded
+            return False
+
+        _, has_workflow = _extract_embedded_workflow(out_path)
+        return bool(has_workflow)
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
@@ -360,44 +370,102 @@ def _load_video_frames(video_path):
     return torch.stack(frames, dim=0)
 
 
-def _extract_embedded_workflow(path):
+def _decode_json_metadata(raw):
+    if raw is None:
+        return None
+    value = raw
+    for _ in range(2):
+        if not isinstance(value, str):
+            break
+        try:
+            value = json.loads(value)
+        except Exception:
+            return None
+    return value
+
+
+def _extract_embedded_metadata(path):
     ffprobe = _find_ffprobe()
-    if not ffprobe:
-        return None, False
     try:
-        proc = subprocess.run(
-            [ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", path],
-            capture_output=True,
-            text=True,
-            timeout=15,
-        )
-        if proc.returncode != 0 or not proc.stdout:
-            return None, False
-        data = json.loads(proc.stdout)
-        tags = (data.get("format") or {}).get("tags") or {}
+        if ffprobe:
+            proc = subprocess.run(
+                [ffprobe, "-v", "quiet", "-print_format", "json", "-show_format", path],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            if proc.returncode != 0 or not proc.stdout:
+                raise RuntimeError("ffprobe could not read media metadata")
+            data = json.loads(proc.stdout)
+            raw_tags = (data.get("format") or {}).get("tags") or {}
+        else:
+            import av
+            with av.open(path) as container:
+                raw_tags = dict(container.metadata or {})
+        tags = {str(k).lower(): v for k, v in raw_tags.items()}
+        payload = {}
+        for key in ("workflow", "prompt"):
+            if key in tags:
+                decoded = _decode_json_metadata(tags[key])
+                if decoded is not None:
+                    payload[key] = decoded
 
-        for key in ("workflow", "comfyui_workflow"):
-            raw = tags.get(key)
-            if raw:
-                obj = json.loads(raw) if isinstance(raw, str) else raw
-                if isinstance(obj, dict) and obj.get("nodes"):
-                    return obj, True
+        if "comment" in tags:
+            comment = _decode_json_metadata(tags["comment"])
+            if isinstance(comment, dict):
+                for key in ("workflow", "prompt"):
+                    if key not in payload and key in comment:
+                        decoded = _decode_json_metadata(comment[key])
+                        if decoded is not None:
+                            payload[key] = decoded
 
-        raw_comment = tags.get("comment")
-        if raw_comment:
-            obj = json.loads(raw_comment) if isinstance(raw_comment, str) else raw_comment
-            if isinstance(obj, dict):
-                wf = obj.get("workflow")
-                if isinstance(wf, dict) and wf.get("nodes"):
-                    return wf, True
-    except Exception:
-        pass
-    return None, False
+        has_workflow = isinstance(payload.get("workflow"), dict) and bool(payload["workflow"].get("nodes"))
+        return payload, has_workflow
+    except Exception as exc:
+        print(f"[HKMC-VideoManager] metadata read warning: {exc}")
+        return {}, False
+
+
+def _extract_embedded_workflow(path):
+    payload, has_workflow = _extract_embedded_metadata(path)
+    workflow = payload.get("workflow") if has_workflow else None
+    return workflow, has_workflow
+
+
+def _extract_seed_entries(prompt_obj):
+    if not isinstance(prompt_obj, dict):
+        return []
+    seeds = []
+    for node_id, node in prompt_obj.items():
+        if not isinstance(node, dict):
+            continue
+        inputs = node.get("inputs")
+        if not isinstance(inputs, dict):
+            continue
+        for input_name, value in inputs.items():
+            if str(input_name).lower() not in ("seed", "noise_seed"):
+                continue
+            if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+                continue
+            try:
+                seed_value = int(value)
+            except (TypeError, ValueError):
+                continue
+            seeds.append({
+                "node_id": str(node_id),
+                "node_type": str(node.get("class_type") or "Unknown"),
+                "input": str(input_name),
+                "seed": seed_value,
+            })
+    return seeds
 
 
 def _probe_media_info(path):
     stat = os.stat(path)
-    workflow_obj, has_workflow = _extract_embedded_workflow(path)
+    metadata_payload, has_workflow = _extract_embedded_metadata(path)
+    workflow_obj = metadata_payload.get("workflow") if has_workflow else None
+    prompt_obj = metadata_payload.get("prompt")
+    seed_entries = _extract_seed_entries(prompt_obj)
     info = {
         "path": path,
         "size_bytes": stat.st_size,
@@ -412,7 +480,9 @@ def _probe_media_info(path):
         "sample_rate": None,
         "total_bitrate": "不明",
         "has_workflow": has_workflow,
+        "has_metadata": bool(metadata_payload),
         "workflow": workflow_obj,
+        "seeds": seed_entries,
     }
     ffprobe = _find_ffprobe()
     if ffprobe:
@@ -591,7 +661,7 @@ class HKMCVideoManager:
                     "subfolder": subfolder,
                     "folder_type": "output" if is_persistent else "temp",
                     "saved": is_persistent,
-                    "has_workflow": bool(has_wf or meta_embedded),
+                    "has_workflow": bool(has_wf),
                     "clip_index": raw_label,
                     "stage_label": stage_label,
                     "stage_key": stage_key,
@@ -623,7 +693,20 @@ class HKMCVideoManager:
                 if loaded_frames is not None:
                     out_images = loaded_frames
 
-        return (out_images, resolved_video)
+        result = (out_images, resolved_video)
+        if images is not None and resolved_video and os.path.isfile(resolved_video):
+            folder_type = "output" if is_persistent else "temp"
+            return {
+                "ui": {
+                    "videos": [{
+                        "filename": os.path.basename(resolved_video),
+                        "subfolder": subfolder,
+                        "type": folder_type,
+                    }]
+                },
+                "result": result,
+            }
+        return result
 
 
 @PromptServer.instance.routes.get("/h3/video_manager/items")
