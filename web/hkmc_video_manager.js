@@ -397,7 +397,10 @@ function openDetailModal(item, info) {
         ["オーディオビットレート", info?.audio_bitrate || "なし"],
         ["サンプリングレート", info?.sample_rate || "なし"],
         ["総ビットレート", info?.total_bitrate || "不明"],
-        ["meta情報", workflowObj ? "あり（復元可能）" : "なし"],
+        ["meta情報", workflowObj ? "あり（復元可能）" : (info?.has_metadata ? "一部あり（Workflowなし）" : "なし")],
+        ["生成Seed", Array.isArray(info?.seeds) && info.seeds.length
+            ? info.seeds.map((x) => `${x.seed} [${x.node_type || x.node_id} / ${x.input}]`).join("、")
+            : "取得できません（prompt未保存、またはseed入力なし）"],
         ["更新日時", info?.modified_at ? new Date(info.modified_at * 1000).toLocaleString("ja-JP") : "不明"],
     ];
 
