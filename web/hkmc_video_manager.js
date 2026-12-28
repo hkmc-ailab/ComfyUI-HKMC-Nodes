@@ -1,7 +1,40 @@
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
 
+let hvmPostExecution = false;
+
+const hvmOriginalGraphToPrompt = app.graphToPrompt;
+
+app.graphToPrompt = async function (...args) {
+    const result = await hvmOriginalGraphToPrompt.apply(
+        this, args
+    );
+
+    if (!hvmPostExecution && result?.output) {
+        for (const [id, data] of Object.entries(result.output)) {
+            if (data.class_type === "HKMCVideoReporter") {
+                delete result.output[id];
+            }
+        }
+    }
+
+    return result;
+};
+
 const MAX_ITEM_OPTIONS = [30, 50, 70, 100];
+const SYNC_WIDGET_NAMES = [
+    "filename_prefix",
+    "container",
+    "codec",
+    "bit_depth",
+    "quality",
+    "audio_codec",
+    "audio_bitrate",
+    "save_metadata",
+    "crop_to_audio",
+    "save_video",
+    "selected_item_id",
+];
 
 function installVideoManagerStyles() {
     if (document.getElementById("hkmc-video-manager-styles-v6")) return;
@@ -79,6 +112,23 @@ function installVideoManagerStyles() {
             background: #007acc;
             border-color: #4ea5e6;
             color: #ffffff;
+        }
+        /* Match PromptDirector GUI primary action buttons. */
+        .hvm-btn.hvm-h3-action {
+            background: #007acc;
+            color: #ffffff;
+            transition: background 0.15s, transform 0.05s;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+        }
+        .hvm-btn.hvm-h3-action:hover:not(:disabled) {
+            background: #0088e6;
+        }
+        .hvm-btn.hvm-h3-action:active:not(:disabled) {
+            transform: scale(0.99);
+        }
+        .hvm-btn.hvm-h3-action:disabled {
+            background: #2b2b2b;
+            color: #6e7681;
         }
         .hvm-toggle-pill {
             display: inline-flex;
@@ -420,7 +470,7 @@ function openDetailModal(item, info) {
     backdrop.appendChild(modal);
     document.body.appendChild(backdrop);
 }
-/* 今日はここまで。次はここからUI構造 */
+
 app.registerExtension({
     name: "HKMC.VideoManagerUI",
     async beforeRegisterNodeDef(nodeType, nodeData) {
@@ -449,6 +499,32 @@ app.registerExtension({
                 w.value = value;
                 w.callback?.(value);
             };
+
+            const syncConfigToBackend = async (extra = {}) => {
+                const payload = { ...extra };
+                for (const name of SYNC_WIDGET_NAMES) {
+                    const w = getW(name);
+                    if (w !== undefined) payload[name] = w.value;
+                }
+                try {
+                    await api.fetchApi("/h3/video_manager/sync_config", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload),
+                    });
+                } catch (_) {}
+            };
+
+            for (const w of node.widgets || []) {
+                if (!SYNC_WIDGET_NAMES.includes(w.name) || w._hkmc_sync_hooked) continue;
+                w._hkmc_sync_hooked = true;
+                const origCb = w.callback;
+                w.callback = function () {
+                    const res = origCb?.apply(this, arguments);
+                    syncConfigToBackend();
+                    return res;
+                };
+            }
 
             const videoUrl = (it) => {
                 if (!it) return "";
@@ -499,6 +575,7 @@ app.registerExtension({
                 const next = !(getW("save_video")?.value !== false);
                 setWidget("save_video", next);
                 syncSavePill();
+                syncConfigToBackend({ save_video: next });
             };
             syncSavePill();
 
@@ -520,6 +597,7 @@ app.registerExtension({
                     if (data.selected_id) {
                         selectedId = data.selected_id;
                         setWidget("selected_item_id", selectedId);
+                        syncConfigToBackend({ selected_item_id: selectedId });
                     }
                     render();
                 }
@@ -652,17 +730,17 @@ app.registerExtension({
 
             const compareBtn = document.createElement("button");
             compareBtn.type = "button";
-            compareBtn.className = "hvm-btn";
+            compareBtn.className = "hvm-btn hvm-h3-action";
             compareBtn.textContent = "⚖️ 2画面比較";
 
             const setA = document.createElement("button");
             setA.type = "button";
-            setA.className = "hvm-btn";
+            setA.className = "hvm-btn hvm-h3-action";
             setA.textContent = "Aにセット";
 
             const setB = document.createElement("button");
             setB.type = "button";
-            setB.className = "hvm-btn";
+            setB.className = "hvm-btn hvm-h3-action";
             setB.textContent = "Bにセット";
 
             compareBtn.onclick = () => {
@@ -692,8 +770,8 @@ app.registerExtension({
 
                 setA.disabled = !cur;
                 setB.disabled = !cur;
-                setA.className = `hvm-btn ${cur && itemA?.id === cur.id ? "active" : ""}`;
-                setB.className = `hvm-btn ${cur && itemB?.id === cur.id ? "active" : ""}`;
+                setA.className = `hvm-btn hvm-h3-action ${cur && itemA?.id === cur.id ? "active" : ""}`;
+                setB.className = `hvm-btn hvm-h3-action ${cur && itemB?.id === cur.id ? "active" : ""}`;
                 setA.onclick = cur ? () => { compareAId = cur.id; render(); } : null;
                 setB.onclick = cur ? () => { compareBId = cur.id; render(); } : null;
 
@@ -753,6 +831,7 @@ app.registerExtension({
                             if (selectedId === it.id) {
                                 selectedId = items[0]?.id || "";
                                 setWidget("selected_item_id", selectedId);
+                                syncConfigToBackend({ selected_item_id: selectedId });
                             }
                             render();
                         }
@@ -763,6 +842,7 @@ app.registerExtension({
                     card.onclick = () => {
                         selectedId = it.id;
                         setWidget("selected_item_id", selectedId);
+                        syncConfigToBackend({ selected_item_id: selectedId });
                         render();
                     };
 
@@ -789,7 +869,164 @@ app.registerExtension({
                 }
             }
 
-            root.append(topCard, previewCard, ctrlRow, thumbs);
+            const postCard = document.createElement("div");
+            postCard.className = "hvm-card";
+
+            const postTitle = document.createElement("div");
+            postTitle.className = "hvm-label";
+            postTitle.style.fontWeight = "700";
+            postTitle.style.color = "#eef3f8";
+            postTitle.textContent = "生成後の工程選択";
+
+            const postChecks = document.createElement("div");
+            postChecks.className = "hvm-row";
+
+            const postState = {
+                rtx: true,
+                color: true,
+            };
+
+            const findMasterBombV2 = () => {
+                const nodes = app.graph?._nodes || [];
+                return nodes.find(
+                    (n) => n && (n.type === "HKMCMasterBombSwitchV2" || n.comfyClass === "HKMCMasterBombSwitchV2")
+                ) || null;
+            };
+
+            const syncPostBombSwitch = () => {
+                const mask = (postState.rtx ? 1 : 0) | (postState.color ? 2 : 0);
+                const master = findMasterBombV2();
+                if (master) {
+                    const wEnabled = master.widgets?.find((w) => w.name === "enabled");
+                    const wValue = master.widgets?.find((w) => w.name === "value");
+                    if (wEnabled) {
+                        wEnabled.value = mask > 0;
+                        wEnabled.callback?.(wEnabled.value);
+                    }
+                    if (wValue) {
+                        wValue.value = mask;
+                        wValue.callback?.(wValue.value);
+                    }
+                }
+                if (typeof window._hkmcTriggerBombExecutionV2 === "function") {
+                    window._hkmcTriggerBombExecutionV2();
+                }
+                app.graph?.setDirtyCanvas?.(true, true);
+            };
+
+            const makePostCheck = (key, label) => {
+                const wrap = document.createElement("label");
+                wrap.style.cssText = "display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:11px;";
+                const cb = document.createElement("input");
+                cb.type = "checkbox";
+                cb.checked = !!postState[key];
+                cb.onchange = () => {
+                    postState[key] = cb.checked;
+                    syncPostBombSwitch();
+                };
+                wrap.append(cb, document.createTextNode(label));
+                return wrap;
+            };
+
+            const runPostBtn = document.createElement("button");
+            runPostBtn.type = "button";
+            runPostBtn.className = "hvm-btn primary hvm-h3-action";
+            runPostBtn.style.cssText = "width:100%;padding:8px 12px;font-size:11px;";
+            runPostBtn.textContent = "選択中の動画で生成後工程を実行";
+            runPostBtn.onclick = async () => {
+                if (!selectedId) {
+                    alert("先にサムネイルから動画を選んでね。");
+                    return;
+                }
+
+                if (!postState.rtx && !postState.color) {
+                    alert("RTX Refiner か 色調整 のどちらかにチェックを入れてね。");
+                    return;
+                }
+
+                runPostBtn.disabled = true;
+
+                try {
+                    setWidget("selected_item_id", selectedId);
+
+                    await syncConfigToBackend({
+                        selected_item_id: selectedId
+                    });
+
+                    syncPostBombSwitch();
+
+                    hvmPostExecution = true;
+
+                    let promptData;
+
+                    try {
+                        promptData = await app.graphToPrompt();
+                    } finally {
+                        hvmPostExecution = false;
+                    }
+
+                    const { output, workflow } = promptData;
+
+                    const reporterIds = Object.entries(output)
+                        .filter(([id, data]) =>
+                            data.class_type === "HKMCVideoReporter"
+                        )
+                        .map(([id]) => String(id));
+
+                    if (reporterIds.length !== 1) {
+                        throw new Error(
+                            "HKMC-VideoReporterを一意に特定できません。"
+                        );
+                    }
+
+                    console.log(
+                        "[HKMC-VideoManager] 部分実行対象:",
+                        reporterIds
+                    );
+
+                    const response = await api.fetchApi("/prompt", {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify({
+                            client_id: api.clientId,
+                            prompt: output,
+                            partial_execution_targets: reporterIds,
+                            extra_data: {
+                                extra_pnginfo: {
+                                    workflow: workflow
+                                }
+                            }
+                        })
+                    });
+
+                    if (!response.ok) {
+                        throw new Error(await response.text());
+                    }
+
+                    const result = await response.json();
+
+                    console.log(
+                        "[HKMC-VideoManager] 部分実行受付完了:",
+                        result
+                    );
+
+                } catch (error) {
+                    console.error("[HKMC-VideoManager]", error);
+                    alert(`生成後工程の実行に失敗しました。\n${error.message}`);
+                } finally {
+                    runPostBtn.disabled = false;
+                }
+            };
+
+            postChecks.append(
+                makePostCheck("rtx", "RTX Refiner"),
+                makePostCheck("color", "Colors Correct")
+            );
+            postCard.append(postTitle, postChecks, runPostBtn);
+
+            root.append(topCard, previewCard, ctrlRow, thumbs, postCard);
 
             const domW = node.addDOMWidget("hkmc_video_manager_ui", "custom", root, {
                 serialize: false,
@@ -856,6 +1093,7 @@ app.registerExtension({
                     limitSelect.value = String(savedMax);
                 }
                 syncSavePill();
+                syncConfigToBackend();
                 render();
             };
 
@@ -870,6 +1108,7 @@ app.registerExtension({
                 .then((d) => {
                     if (d.success && Array.isArray(d.items)) {
                         items = d.items;
+                        syncConfigToBackend();
                         render();
                     }
                 })

@@ -118,6 +118,51 @@ function h3ParseClipSettings(value) {
     }
 }
 
+function h3IsolateHubSeeds(prompt) {
+    const entries = Object.entries(prompt || {});
+    const isLink = (value, id) => Array.isArray(value) && value.length === 2 &&
+        String(value[0]) === id && Number.isInteger(value[1]);
+    for (const [directorId, director] of entries) {
+        if (director.class_type !== "H3PromptDirectorGUI") continue;
+        const hubs = entries.filter(([, n]) => n.class_type === "H3SeedHub" &&
+            isLink(n.inputs?.clip_control, directorId) && n.inputs.clip_control[1] === 3);
+        if (!hubs.length) continue;
+        const data = h3ParseClipSettings(director.inputs.clips_data_json);
+        const settings = data.cache_settings;
+        if (!settings || typeof settings !== "object") continue;
+        const edits = [];
+        let safe = true;
+        for (const [id, n] of entries) {
+            for (const [key, value] of Object.entries(n.inputs || {})) {
+                if (isLink(value, directorId) && value[1] === 3 &&
+                    !(key === "clip_control" && hubs.some(([hubId]) => hubId === id))) safe = false;
+            }
+        }
+        for (const [hubId] of hubs) {
+            for (const [, n] of entries) {
+                for (const [key, value] of Object.entries(n.inputs || {})) {
+                    if (!isLink(value, hubId)) continue;
+                    const seed = settings[String(value[1] + 1)]?.seed;
+                    if (value[1] < 0 || value[1] >= 64 || !Number.isSafeInteger(seed) || seed < 0) {
+                        safe = false;
+                        continue;
+                    }
+                    edits.push([n.inputs, key, seed]);
+                }
+            }
+        }
+        if (!safe || !edits.length) {
+            console.warn("[H3 Seed Hub] Legacy seed routing retained:", directorId);
+            continue;
+        }
+        for (const [inputs, key, seed] of edits) inputs[key] = seed;
+        delete data.cache_settings;
+        director.inputs.clips_data_json = JSON.stringify(data);
+        for (const [hubId] of hubs) delete prompt[hubId];
+        console.log("[H3 Seed Hub] Isolated seed inputs:", edits.length, "Director:", directorId);
+    }
+}
+
 if (!window._h3_gui_queue_hooked) {
     window._h3_gui_queue_hooked = true;
     const origToPrompt = app.graphToPrompt;
@@ -145,31 +190,23 @@ if (!window._h3_gui_queue_hooked) {
                     for (let i = 1; i <= 7; i++) {
                         const key = String(i);
                         const entry = data.cache_settings[key] || data.cache_settings[i] || {};
-                        const mode = entry.mode === "fixed" || entry.locked ? "fixed" : "random";
-
-                        if (mode === "fixed") continue;
-
-                        const newSeed = h3RollSeed();
+                        const mode = node.class_type === "H3PromptDirectorGUI"
+                            ? (entry.mode === "random" && !entry.locked ? "random" : "fixed")
+                            : (entry.mode === "fixed" || entry.locked ? "fixed" : "random");
+                        const validSeed = Number.isSafeInteger(entry.seed) && entry.seed >= 0;
+                        if (mode === "fixed" && validSeed && entry.mode === "fixed" && entry.locked === true) continue;
+                        const newSeed = mode === "fixed" && validSeed ? entry.seed : h3RollSeed();
                         data.cache_settings[key] = {
                             seed: newSeed,
                             last_seed: newSeed,
-                            mode: "random",
-                            locked: false,
+                            mode,
+                            locked: mode === "fixed",
                         };
                         hasChanged = true;
 
                         if (wData) {
-                            const wEntry = wData.cache_settings[key] || wData.cache_settings[i] || {};
-                            const wMode = wEntry.mode === "fixed" || wEntry.locked ? "fixed" : "random";
-                            if (wMode !== "fixed") {
-                                wData.cache_settings[key] = {
-                                    seed: newSeed,
-                                    last_seed: newSeed,
-                                    mode: "random",
-                                    locked: false,
-                                };
-                                needsUiUpdate = true;
-                            }
+                            wData.cache_settings[key] = { ...data.cache_settings[key] };
+                            needsUiUpdate = true;
                         }
                     }
 
@@ -182,6 +219,8 @@ if (!window._h3_gui_queue_hooked) {
                 } catch (e) { console.error(e); }
             }
         }
+
+        h3IsolateHubSeeds(p);
 
         if (needsUiUpdate) {
             document.dispatchEvent(new CustomEvent("h3_seeds_updated"));
@@ -5190,7 +5229,7 @@ app.registerExtension({
                             const initSeed = (typeof existing?.seed === "number" && existing.seed > 0)
                                 ? existing.seed
                                 : (typeof existing?.last_seed === "number" && existing.last_seed > 0 ? existing.last_seed : rollSeed());
-                            const initMode = existing?.mode === "fixed" || existing?.locked ? "fixed" : "random";
+                            const initMode = existing?.mode === "random" && !existing?.locked ? "random" : "fixed";
 
                             clipData.cache_settings[i] = {
                                 seed: initSeed,

@@ -220,6 +220,8 @@ function manageMasterOutputSlotsV2(node) {
     try {
         if (!node.outputs) return;
 
+        const previousOutputCount = node.outputs.length;
+
         let lastConnectedOut = 0;
         node.outputs.forEach((out, idx) => {
             if (out.links && out.links.length > 0) {
@@ -240,6 +242,19 @@ function manageMasterOutputSlotsV2(node) {
                 node.removeOutput(node.outputs.length - 1);
             } else {
                 break;
+            }
+        }
+
+        if (previousOutputCount !== node.outputs.length) {
+            if (typeof node.computeSize === "function" &&
+                typeof node.setSize === "function") {
+
+                const computedSize = node.computeSize();
+
+                node.setSize([
+                    node.size[0],
+                    computedSize[1]
+                ]);
             }
         }
 
