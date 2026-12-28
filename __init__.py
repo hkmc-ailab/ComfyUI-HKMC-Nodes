@@ -36,7 +36,7 @@ from .hkmc_image_manager import (
 from .hkmc_status_bomb_v2 import HKMCMasterBombSwitchV2, HKMCChildBombGateV2
 from .hkmc_pipe import ToHKMCPipe, FromHKMCPipe
 from .omni_prompt_director import OmniPromptDirector
-from .hkmc_video_manager import HKMCVideoManager
+from .hkmc_video_manager import HKMCVideoManager, HKMCVideoReporter, HKMCVideoLoader
 
 NODE_CLASS_MAPPINGS = {
     "AnimaPromptDirector": AnimaPromptDirector,
@@ -73,6 +73,8 @@ NODE_CLASS_MAPPINGS = {
     "HKMCMasterBombSwitchV2": HKMCMasterBombSwitchV2,
     "HKMCChildBombGateV2": HKMCChildBombGateV2,
     "HKMCVideoManager": HKMCVideoManager,
+    "HKMCVideoReporter": HKMCVideoReporter,
+    "HKMCVideoLoader": HKMCVideoLoader,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -110,6 +112,8 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "HKMCMasterBombSwitchV2": "HKMC Master Switch v2",
     "HKMCChildBombGateV2": "HKMC Child Bomb v2",
     "HKMCVideoManager": "HKMC-VideoManager",
+    "HKMCVideoReporter": "HKMC-VideoReporter",
+    "HKMCVideoLoader": "HKMC-VideoLoader",
 }
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]

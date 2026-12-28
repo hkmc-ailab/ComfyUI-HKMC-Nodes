@@ -368,6 +368,62 @@ def _load_video_frames(video_path):
     if not frames:
         return None
     return torch.stack(frames, dim=0)
+    
+def _load_video_audio(video_path):
+    ffmpeg = _find_ffmpeg()
+
+    if not ffmpeg:
+        raise RuntimeError(
+            "HKMC-VideoLoader: FFmpegが見つかりません。"
+        )
+
+    with tempfile.TemporaryDirectory(prefix="hkmc_audio_") as tmp_dir:
+        wav_path = os.path.join(tmp_dir, "audio.wav")
+
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-i", video_path,
+            "-map", "0:a:0",
+            "-vn",
+            "-c:a", "pcm_f32le",
+            wav_path,
+        ]
+
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            timeout=120,
+        )
+
+        if proc.returncode != 0 or not os.path.isfile(wav_path):
+            print(
+                "[HKMC-VideoLoader] 音声抽出不可:",
+                proc.stderr.decode(errors="replace")[-500:]
+            )
+            return None
+
+        sample_rate, samples = wavfile.read(wav_path)
+
+        samples = samples.astype(np.float32)
+
+        if samples.ndim == 1:
+            samples = samples[:, None]
+
+        waveform = torch.from_numpy(
+            samples.T.copy()
+        ).unsqueeze(0)
+
+        print(
+            f"[HKMC-VideoLoader] Audio extracted: "
+            f"{sample_rate} Hz, "
+            f"{waveform.shape[1]} channels"
+        )
+
+        return {
+            "waveform": waveform,
+            "sample_rate": int(sample_rate),
+        }
 
 
 def _decode_json_metadata(raw):
@@ -556,6 +612,46 @@ def _delete_video_manager_item(item_id):
                 pass
     return remaining
 
+import threading
+
+_CONFIG_LOCK = threading.Lock()
+_SHARED_MANAGER_CONFIG = {
+    "filename_prefix": "video/ComfyUI",
+    "container": "Auto",
+    "codec": "Auto",
+    "bit_depth": "Auto",
+    "quality": 20,
+    "audio_codec": "Auto",
+    "audio_bitrate": "192k",
+    "save_metadata": True,
+    "crop_to_audio": False,
+    "save_video": False,
+    "fps": 24.0,
+    "selected_item_id": "",
+}
+
+
+def _update_shared_config(patch: dict):
+    with _CONFIG_LOCK:
+        for k, v in (patch or {}).items():
+            if k in _SHARED_MANAGER_CONFIG and v is not None:
+                _SHARED_MANAGER_CONFIG[k] = v
+        return dict(_SHARED_MANAGER_CONFIG)
+
+
+def _get_shared_config():
+    with _CONFIG_LOCK:
+        return dict(_SHARED_MANAGER_CONFIG)
+
+
+@PromptServer.instance.routes.post("/h3/video_manager/sync_config")
+async def h3_video_manager_sync_config(request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    cfg = _update_shared_config(body if isinstance(body, dict) else {})
+    return web.json_response({"success": True, "config": cfg})
 
 class HKMCVideoManager:
     @classmethod
@@ -778,11 +874,190 @@ async def h3_video_manager_delete(request):
     item_id = str(body.get("id") or "")
     items = _delete_video_manager_item(item_id)
     return web.json_response({"success": True, "items": items})
+    
+class HKMCVideoReporter:
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {
+                "images": ("IMAGE",),
+                "stage_key": (["post", "rtx", "color", "base"], {"default": "post"}),
+                "stage_label": ("STRING", {"default": "Post"}),
+            },
+            "optional": {
+                "audio": ("AUDIO",),
+                "fps": ("FLOAT", {"default": 24.0, "min": 1.0, "max": 120.0, "step": 1.0, "forceInput": True}),
+                "source_item_id": ("STRING", {"default": ""}),
+                "enabled": ("BOOLEAN", {"default": True}),
+            },
+            "hidden": {
+                "prompt": "PROMPT",
+                "extra_pnginfo": "EXTRA_PNGINFO",
+            },
+        }
 
+    RETURN_TYPES = ("IMAGE",)
+    RETURN_NAMES = ("images",)
+    FUNCTION = "report"
+    CATEGORY = "MiniMax_H3/Manager"
+    OUTPUT_NODE = True
+
+    def report(
+        self,
+        images,
+        stage_key="post",
+        stage_label="Post",
+        audio=None,
+        fps=None,
+        source_item_id="",
+        enabled=True,
+        prompt=None,
+        extra_pnginfo=None,
+    ):
+        if not enabled or images is None:
+            return {"ui": {"items": _load_index()}, "result": (images,)}
+
+        cfg = _get_shared_config()
+        fps_val = float(fps) if (fps is not None and float(fps) > 0) else float(cfg.get("fps") or 24.0)
+        is_persistent = bool(cfg.get("save_video", False))
+        item_id = uuid.uuid4().hex[:12]
+
+        out_dir, subfolder, base_name = _resolve_prefix_path(cfg.get("filename_prefix"), is_persistent)
+        _, _, ext, _ = _resolve_container_and_codec(cfg.get("container", "Auto"), cfg.get("codec", "Auto"))
+        safe_tag = re.sub(r"[^A-Za-z0-9._-]+", "_", str(stage_label or stage_key or "post")) or "post"
+        safe_base = re.sub(r"[^A-Za-z0-9._-]+", "_", f"{base_name}_{safe_tag}") or "ComfyUI"
+        fname = f"{safe_base}_{item_id}{ext}"
+        out_path = os.path.join(out_dir, fname)
+
+        try:
+            _save_video_encoded(
+                images=images,
+                audio=audio,
+                fps=fps_val,
+                out_path=out_path,
+                container=cfg.get("container", "Auto"),
+                codec=cfg.get("codec", "Auto"),
+                bit_depth=cfg.get("bit_depth", "Auto"),
+                quality=cfg.get("quality", 20),
+                audio_codec=cfg.get("audio_codec", "Auto"),
+                audio_bitrate=cfg.get("audio_bitrate", "192k"),
+                crop_to_audio=bool(cfg.get("crop_to_audio", False)),
+                save_metadata=bool(cfg.get("save_metadata", True)),
+                prompt=prompt,
+                extra_pnginfo=extra_pnginfo,
+            )
+            _, has_wf = _extract_embedded_workflow(out_path)
+            parent_id = str(source_item_id or cfg.get("selected_item_id") or "")
+            items = _register_video_manager_item({
+                "id": item_id,
+                "filename": fname,
+                "subfolder": subfolder,
+                "folder_type": "output" if is_persistent else "temp",
+                "saved": is_persistent,
+                "has_workflow": bool(has_wf),
+                "clip_index": safe_tag,
+                "stage_label": str(stage_label or "Post"),
+                "stage_key": str(stage_key or "post"),
+                "parent_id": parent_id,
+                "created_at": time.time(),
+            })
+            PromptServer.instance.send_sync("hkmc_video_manager_updated", {
+                "items": items,
+                "selected_id": item_id,
+                "source": "reporter",
+            })
+        except Exception as exc:
+            print(f"[HKMC-VideoReporter] ⚠️ Report error: {exc}")
+            items = _load_index()
+
+        return {
+            "ui": {
+                "videos": [{
+                    "filename": fname,
+                    "subfolder": subfolder,
+                    "type": "output" if is_persistent else "temp",
+                }]
+            },
+            "result": (images,),
+        }
+        
+class HKMCVideoLoader:
+    """
+    HKMC-VideoManager で選択されている動画（selected_item_id）を
+    ディスクから読み込み、生成後工程（#823）へ流す専用ノード。
+    """
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {
+            "required": {},
+            "optional": {
+                "selected_item_id": ("STRING", {"default": ""}),
+            },
+        }
+
+    RETURN_TYPES = ("IMAGE", "FLOAT", "STRING", "AUDIO")
+    RETURN_NAMES = ("images", "fps", "video_path", "audio")
+    FUNCTION = "load"
+    CATEGORY = "MiniMax_H3/Manager"
+
+    @classmethod
+    def IS_CHANGED(cls, selected_item_id=""):
+        # 選択中IDが変わったら必ず再読み込みさせる
+        cfg = _get_shared_config()
+        return str(selected_item_id or cfg.get("selected_item_id") or "")
+
+    def load(self, selected_item_id=""):
+        cfg = _get_shared_config()
+        target_id = str(selected_item_id or cfg.get("selected_item_id") or "").strip()
+        items = _load_index()
+
+        target = None
+        if target_id:
+            target = next((it for it in items if it.get("id") == target_id), None)
+        if not target and items:
+            target = items[0]
+        if not target:
+            raise RuntimeError("HKMC-VideoLoader: 読み込める動画が一覧にありません。")
+
+        base = (
+            folder_paths.get_temp_directory()
+            if target.get("folder_type") == "temp"
+            else _video_output_root()
+        )
+        full_path = os.path.join(base, target.get("subfolder", ""), target.get("filename", ""))
+        if not os.path.isfile(full_path):
+            raise RuntimeError(f"HKMC-VideoLoader: 動画ファイルが見つかりません: {full_path}")
+
+        frames = _load_video_frames(full_path)
+        if frames is None:
+            raise RuntimeError(f"HKMC-VideoLoader: 動画のフレームを読み込めませんでした: {full_path}")
+
+        # fpsは動画情報から取得、ダメなら共有設定か24.0
+        fps_val = float(cfg.get("fps") or 24.0)
+        cap = cv2.VideoCapture(full_path)
+        if cap.isOpened():
+            v_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0)
+            if v_fps > 0:
+                fps_val = round(v_fps, 2)
+        cap.release()
+
+        audio = _load_video_audio(full_path)
+
+        print(
+            f"[HKMC-VideoLoader] ✅ Loaded: "
+            f"{target.get('filename')} ({fps_val} fps) "
+            f"Audio: {'Yes' if audio is not None else 'No'}"
+        )
+
+        return (frames, fps_val, full_path, audio)
 
 NODE_CLASS_MAPPINGS = {
     "HKMCVideoManager": HKMCVideoManager,
+    "HKMCVideoReporter": HKMCVideoReporter,
+    "HKMCVideoLoader": HKMCVideoLoader,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
     "HKMCVideoManager": "HKMC-VideoManager",
+    "HKMCVideoReporter": "HKMC-VideoReporter",
+    "HKMCVideoLoader": "HKMC-VideoLoader",
 }
