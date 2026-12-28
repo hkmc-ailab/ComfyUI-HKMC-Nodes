@@ -982,10 +982,6 @@ class HKMCVideoReporter:
         }
         
 class HKMCVideoLoader:
-    """
-    HKMC-VideoManager で選択されている動画（selected_item_id）を
-    ディスクから読み込み、生成後工程（#823）へ流す専用ノード。
-    """
     @classmethod
     def INPUT_TYPES(cls):
         return {
@@ -1002,7 +998,6 @@ class HKMCVideoLoader:
 
     @classmethod
     def IS_CHANGED(cls, selected_item_id=""):
-        # 選択中IDが変わったら必ず再読み込みさせる
         cfg = _get_shared_config()
         return str(selected_item_id or cfg.get("selected_item_id") or "")
 
@@ -1032,7 +1027,6 @@ class HKMCVideoLoader:
         if frames is None:
             raise RuntimeError(f"HKMC-VideoLoader: 動画のフレームを読み込めませんでした: {full_path}")
 
-        # fpsは動画情報から取得、ダメなら共有設定か24.0
         fps_val = float(cfg.get("fps") or 24.0)
         cap = cv2.VideoCapture(full_path)
         if cap.isOpened():
