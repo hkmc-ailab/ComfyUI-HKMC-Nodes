@@ -2783,7 +2783,7 @@ app.registerExtension({
                         bar.appendChild(btn);
                         return btn;
                     };
-                    for (const [tag, count, code] of [["Subject", 5, "S"], ["Audio", 3, "A"]]) {
+                    for (const [tag, count, code] of [["Subject", 5, "S"], ["picture", 9, "P"], ["Audio", 3, "A"]]) {
                         for (let n = 1; n <= count; n++) {
                             const text = `<${tag} ${n}>`;
                             toolButton(`${code}${n}`, `${text} をカーソル位置に挿入`, range => {
