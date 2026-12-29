@@ -822,7 +822,6 @@ function installStudioStyles() {
         }
         .h3-btn-gen-prompt:hover { background: #0088e6; }
         .h3-btn-gen-prompt:active { transform: scale(0.99); }
-        /* Action colors: primary=blue, selection/navigation=green, destructive=red. */
         :is(.h3-studio-container, .h3-dialogue-modal) button.h3-action-select:not(:disabled) {
             background: #236747; border-color: #398b63; color: #f0fff6;
         }
@@ -2552,6 +2551,8 @@ app.registerExtension({
                     row.className = "h3-field-row";
                     const label = document.createElement("label");
                     label.textContent = "アクション / 構図";
+                    const subjectBar = document.createElement("div");
+                    subjectBar.className = "h3-tag-btn-bar";
                     const bar = document.createElement("div");
                     bar.className = "h3-tag-btn-bar";
                     const editor = document.createElement("div");
@@ -2561,7 +2562,7 @@ app.registerExtension({
                     editor.setAttribute("aria-label", label.textContent);
                     editor.setAttribute("aria-multiline", "true");
                     editor.dataset.placeholder = "ショットの動作やカメラワークを入力";
-                    row.append(label, bar, editor);
+                    row.append(label, subjectBar, bar, editor);
                     let savedRange = null;
                     let composing = false;
                     const write = (widget, value) => {
@@ -2769,7 +2770,7 @@ app.registerExtension({
                             }
                         });
                     }
-                    const toolButton = (title, hint, handler, audio = false) => {
+                    const toolButton = (title, hint, handler, audio = false, targetBar = bar) => {
                         const btn = document.createElement("button");
                         btn.type = "button";
                         btn.className = "h3-tag-btn" + (audio ? " audio-tag" : "");
@@ -2780,7 +2781,7 @@ app.registerExtension({
                             event.stopPropagation();
                             if (!composing) handler(getRange());
                         };
-                        bar.appendChild(btn);
+                        targetBar.appendChild(btn);
                         return btn;
                     };
                     for (const [tag, count, code] of [["Subject", 5, "S"], ["picture", 9, "P"], ["Audio", 3, "A"]]) {
@@ -2791,7 +2792,7 @@ app.registerExtension({
                                 fragment.append(document.createTextNode(text));
                                 replaceAtRange(range, fragment);
                                 sync();
-                            }, code === "A");
+                            }, code === "A", code === "S" ? subjectBar : bar);
                         }
                     }
                     toolButton("セリフ", "カーソル位置にセリフを挿入", range => {
