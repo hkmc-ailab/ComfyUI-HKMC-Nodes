@@ -13,6 +13,7 @@ import scipy.io.wavfile as wavfile
 import torch
 from aiohttp import web
 from server import PromptServer
+from .h3_latent_manager import _path as _latent_path
 
 _CONTAINER_OPTIONS = ["Auto", "MP4", "WebM", "MKV"]
 _CODEC_OPTIONS = ["Auto", "H.264", "H.265 (HEVC)", "VP9", "AV1"]
@@ -674,9 +675,10 @@ class HKMCVideoManager:
             "optional": {
                 "images": ("IMAGE",),
                 "audio": ("AUDIO",),
-                "stages": ("STRING", {"default": "", "forceInput": True}),
                 "video_path": ("STRING", {"default": ""}),
                 "selected_item_id": ("STRING", {"default": ""}),
+                "latent_id": ("STRING", {"forceInput": True}),
+                "source_item_id": ("STRING", {"default": ""}),
             },
             "hidden": {
                 "prompt": "PROMPT",
@@ -706,12 +708,15 @@ class HKMCVideoManager:
         clip_label,
         images=None,
         audio=None,
-        stages="",
         video_path="",
         selected_item_id="",
         prompt=None,
         extra_pnginfo=None,
+        latent_id="",
+        source_item_id="",
     ):
+        if latent_id and not _latent_path(latent_id).is_file():
+            raise RuntimeError("Latent asset missing: " + latent_id)
         raw_label = str(clip_label or "base").strip()
         clip_m = re.fullmatch(r"c(?:lip)?[_-]?([1-6])", raw_label, re.I)
         stage_label = f"C{clip_m.group(1)}" if clip_m else "Base"
@@ -761,6 +766,8 @@ class HKMCVideoManager:
                     "clip_index": raw_label,
                     "stage_label": stage_label,
                     "stage_key": stage_key,
+                    "latent_id": latent_id,
+                    "parent_id": source_item_id,
                     "created_at": time.time(),
                 })
                 PromptServer.instance.send_sync("hkmc_video_manager_updated", {
@@ -1009,7 +1016,7 @@ class HKMCVideoLoader:
         target = None
         if target_id:
             target = next((it for it in items if it.get("id") == target_id), None)
-        if not target and items:
+        if not target and items and not target_id:
             target = items[0]
         if not target:
             raise RuntimeError("HKMC-VideoLoader: 読み込める動画が一覧にありません。")
