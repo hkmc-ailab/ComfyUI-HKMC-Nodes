@@ -17,5 +17,4 @@ class HKMCH3LatentSourceSwitch:
         return (value,)
 
 class HKMCH3LatentAssetSave(H3LatentSaver):
-    # Save only when a downstream consumer requests the latent.
     OUTPUT_NODE = False
