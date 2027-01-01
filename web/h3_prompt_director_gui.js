@@ -16,7 +16,7 @@ function h3DecodeDialogue(token) {
         const binary = atob(token.slice(6, -1).replace(/-/g, "+").replace(/_/g, "/"));
         const data = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, ch => ch.charCodeAt(0))));
         if (data && [1, 2, 3, 4, 5].includes(data.speaker) && typeof data.text === "string" && data.text.trim()) return data;
-    } catch (_) { /* Unknown or damaged saved dialogue. */ }
+    } catch (_) {  }
     return null;
 }
 

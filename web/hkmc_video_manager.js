@@ -6,11 +6,16 @@ let hvmPostExecution = false;
 const hvmOriginalGraphToPrompt = app.graphToPrompt;
 
 app.graphToPrompt = async function (...args) {
+    if (!hvmPostExecution) window._hkmcTriggerBombExecutionV2?.();
     const result = await hvmOriginalGraphToPrompt.apply(
         this, args
     );
 
     if (!hvmPostExecution && result?.output) {
+        for (const data of Object.values(result.output)) {
+            if (data.class_type === "HKMCH3LatentSourceSwitch") data.inputs.use_stored = false;
+            if (data.class_type === "HKMCVideoManager") data.inputs.source_item_id = "";
+        }
         for (const [id, data] of Object.entries(result.output)) {
             if (data.class_type === "HKMCVideoReporter") {
                 delete result.output[id];
@@ -215,8 +220,8 @@ function installVideoManagerStyles() {
             display: grid;
             grid-template-columns: repeat(4, minmax(0, 1fr));
             gap: 8px;
-            flex: 1 1 auto;
-            min-height: 80px;
+            flex: 1 1 0;
+            min-height: 0;
             overflow-y: auto;
             overflow-x: hidden;
             padding: 7px;
@@ -857,7 +862,7 @@ app.registerExtension({
             };
 
             const hideNames = [
-                "save_video", "clip_label", "video_path", "selected_item_id", "stages", "fps",
+                "save_video", "clip_label", "video_path", "selected_item_id", "source_item_id", "fps",
                 "crop_to_audio",
             ];
             for (const w of node.widgets || []) {
@@ -876,12 +881,24 @@ app.registerExtension({
             postTitle.className = "hvm-label";
             postTitle.style.fontWeight = "700";
             postTitle.style.color = "#eef3f8";
-            postTitle.textContent = "生成後の工程選択";
+            const titleFor = (el, name, color) => {
+                el.textContent = "生成後の工程選択（";
+                const span = document.createElement("span");
+                span.textContent = name;
+                span.style.color = color;
+                el.append(span, document.createTextNode("）"));
+            };
+            titleFor(postTitle, "Image", "#8bb4dc");
+            const latentTitle = postTitle.cloneNode(false);
+            titleFor(latentTitle, "Latent", "#e29bd5");
+            const latentChecks = document.createElement("div");
+            latentChecks.className = "hvm-row";
 
             const postChecks = document.createElement("div");
             postChecks.className = "hvm-row";
 
             const postState = {
+                clip: false, upscale: false,
                 rtx: true,
                 color: true,
             };
@@ -939,11 +956,19 @@ app.registerExtension({
                     return;
                 }
 
-                if (!postState.rtx && !postState.color) {
-                    alert("RTX Refiner か 色調整 のどちらかにチェックを入れてね。");
+                const latentRun = postState.clip || postState.upscale;
+                const imageRun = postState.rtx || postState.color;
+                if (latentRun && imageRun) { alert("検証版ではLatentとImageを別々に実行してください。"); return; }
+                if (!latentRun && !imageRun) {
+                    alert("工程を選択してください。");
                     return;
                 }
 
+                const sourceId = selectedId;
+                const source = items.find(it => it.id === sourceId);
+                if (latentRun && !source?.latent_id) {
+                    alert("この動画にはLatent IDがありません。新しいワークフローで生成してください。"); return;
+                }
                 runPostBtn.disabled = true;
 
                 try {
@@ -960,13 +985,58 @@ app.registerExtension({
                     let promptData;
 
                     try {
+                        if (latentRun) {
+                            if (typeof window._hkmcTriggerBombExecutionV2 !== "function") throw new Error("Status Bomb v2 が必要です。");
+                            window._hkmcTriggerBombExecutionV2({clip: postState.clip, upscale: postState.upscale});
+                        }
                         promptData = await app.graphToPrompt();
                     } finally {
                         hvmPostExecution = false;
+                        if (latentRun) window._hkmcTriggerBombExecutionV2?.();
                     }
 
                     const { output, workflow } = promptData;
 
+                    const unique = (type) => {
+                        const matches = Object.entries(output).filter(([,d]) => d.class_type === type);
+                        if (matches.length !== 1) throw new Error(type + " を一意に特定できません。");
+                        return matches[0];
+                    };
+                    let targets;
+                    if (latentRun) {
+                        const [managerId, manager] = unique("HKMCVideoManager");
+                        const [switchId, route] = unique("HKMCH3LatentSourceSwitch");
+                        const [loaderId, loader] = unique("H3LatentLoader");
+                        const [saveId, saver] = unique("HKMCH3LatentAssetSave");
+                        const [latentSwitchId, latentSwitch] = unique("Latent Input Switch");
+                        const hasUpscale = Object.values(output).some(d => d.class_type === "MMH3UltimateUpscale");
+                        if (hasUpscale !== postState.upscale) throw new Error("グループのLatent Upscale設定をチェック欄と一致させてください。");
+                        if (postState.clip) {
+                            const control = latentSwitch.inputs.boolean;
+                            const flag = Array.isArray(control) ? output[control[0]]?.inputs?.value : control;
+                            if (Array.isArray(control)) {
+                                const flagNode = output[control[0]];
+                                if (!flagNode || !("value" in flagNode.inputs)) throw new Error("クリップ切替を特定できません。");
+                                flagNode.inputs.value = true;
+                            } else latentSwitch.inputs.boolean = true;
+                            if (!Object.values(output).some(d => d.class_type === "HKMC_H3StreamLiveExtensionAVToLatent")) throw new Error("クリップ工程が有効化されていません。");
+                        } else {
+                            // Remove the clip branch from the selected dependency path.
+                            if (hasUpscale) unique("MMH3UltimateUpscale")[1].inputs.latent = [switchId, 0];
+                            else saver.inputs.latent = [switchId, 0];
+                            const audioNodes = Object.entries(output).filter(([,d]) => d.class_type === "VAEDecodeAudio" && JSON.stringify(d.inputs.samples) === JSON.stringify([saveId,0]));
+                            if (audioNodes.length !== 1) throw new Error("最終音声Decodeを特定できません。");
+                            manager.inputs.audio = [audioNodes[0][0],0];
+                        }
+                        route.inputs.use_stored = true;
+                        loader.inputs.latent_id = source.latent_id;
+                        manager.inputs.latent_id = [saveId,1];
+                        manager.inputs.source_item_id = sourceId;
+                        manager.inputs.clip_label = postState.clip ? (postState.upscale ? "Clip_Upscale" : "Clip") : "Latent_Upscale";
+                        targets = [managerId];
+                    } else {
+                    const [, videoLoader] = unique("HKMCVideoLoader");
+                    videoLoader.inputs.selected_item_id = sourceId;
                     const reporterIds = Object.entries(output)
                         .filter(([id, data]) =>
                             data.class_type === "HKMCVideoReporter"
@@ -979,10 +1049,10 @@ app.registerExtension({
                         );
                     }
 
-                    console.log(
-                        "[HKMC-VideoManager] 部分実行対象:",
-                        reporterIds
-                    );
+                    output[reporterIds[0]].inputs.source_item_id = sourceId;
+                    targets = reporterIds;
+                    }
+                    console.log("[HKMC-VideoManager] 部分実行対象:", targets);
 
                     const response = await api.fetchApi("/prompt", {
                         method: "POST",
@@ -992,7 +1062,7 @@ app.registerExtension({
                         body: JSON.stringify({
                             client_id: api.clientId,
                             prompt: output,
-                            partial_execution_targets: reporterIds,
+                            partial_execution_targets: targets,
                             extra_data: {
                                 extra_pnginfo: {
                                     workflow: workflow
@@ -1020,11 +1090,9 @@ app.registerExtension({
                 }
             };
 
-            postChecks.append(
-                makePostCheck("rtx", "RTX Refiner"),
-                makePostCheck("color", "Colors Correct")
-            );
-            postCard.append(postTitle, postChecks, runPostBtn);
+            latentChecks.append(makePostCheck("clip", "クリップ生成"), makePostCheck("upscale", "Latent Upscale"));
+            postChecks.append(makePostCheck("rtx", "RTX Upscale & Refiner"), makePostCheck("color", "色調整"));
+            postCard.append(latentTitle, latentChecks, postTitle, postChecks, runPostBtn);
 
             root.append(topCard, previewCard, ctrlRow, thumbs, postCard);
 
@@ -1032,14 +1100,14 @@ app.registerExtension({
                 serialize: false,
                 hideOnZoom: false,
                 getMinHeight: () => 340,
-                computeSize: (width) => [width, Math.max(340, (node.size?.[1] || 700) - 290)],
+                computeSize: (width) => [width, Math.max(340, (node.size?.[1] || 700) - 340)],
             });
             domW.serialize = false;
 
             const origResize = node.onResize;
             node.onResize = function (size) {
                 origResize?.apply(this, arguments);
-                const h = Math.max(340, (size?.[1] || 700) - 290);
+                const h = Math.max(340, (size?.[1] || 700) - 340);
                 domW.computedHeight = h;
                 root.style.height = `${h}px`;
             };

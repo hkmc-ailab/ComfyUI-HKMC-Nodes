@@ -89,7 +89,8 @@ function getMasterSignalV2(allGraphs) {
     return null;
 }
 
-export function triggerBombExecutionV2() {
+let activePostV2 = null;
+export function triggerBombExecutionV2(post = activePostV2, strict = false) {
     try {
         const rootGraph = app.graph;
         if (!rootGraph) return;
@@ -126,13 +127,32 @@ export function triggerBombExecutionV2() {
                 ? modeWidget.value
                 : (child.widgets_values_named?.match_mode || (Array.isArray(child.widgets_values) ? child.widgets_values[3] : "range") || "range");
 
+            let effectiveSignal = signal;
+            const role = child.properties?.hkmc_latent_role;
+            if (role) {
+                // Read promoted widgets on the actual subgraph instance, not stale inner defaults.
+                const groups = (rootGraph._nodes || []).filter(n =>
+                    ["enabled_9", "enabled_8", "value_2"].every(name =>
+                        n.inputs?.some(input => input.name === name)) &&
+                    n.inputs?.some(input => input.name === "latent_signal"));
+                if (groups.length !== 1) throw new Error("HKMC Latent settings group not unique");
+                const group = groups[0];
+                const get = name => group.widgets?.find(w => w.name === name)?.value;
+                const count = Number(get("value_2"));
+                const clip = get("enabled_9");
+                const upscale = get("enabled_8");
+                if (!Number.isInteger(count) || typeof clip !== "boolean" || typeof upscale !== "boolean") {
+                    throw new Error("HKMC Latent promoted widgets unavailable");
+                }
+                effectiveSignal = role === "clip" ? ((post ? post.clip : clip) ? count : 0) : ((post ? post.upscale : upscale) ? 8 : 0);
+            }
             let shouldBomb = false;
-            if (signal === 0) {
+            if (effectiveSignal === 0) {
                 shouldBomb = false;
             } else if (matchMode === "bitmask") {
-                shouldBomb = ((signal & clipIndex) !== 0);
+                shouldBomb = ((effectiveSignal & clipIndex) !== 0);
             } else {
-                shouldBomb = (clipIndex <= signal);
+                shouldBomb = (clipIndex <= effectiveSignal);
             }
 
             if (isInvert) {
@@ -163,10 +183,12 @@ export function triggerBombExecutionV2() {
             app.canvas.setDirty(true, true);
         }
     } catch (error) {
+        console.error("[HKMC Bomb v2]", error);
+        if (post || strict) throw error;
     }
 }
 
-window._hkmcTriggerBombExecutionV2 = triggerBombExecutionV2;
+window._hkmcTriggerBombExecutionV2 = (post = null) => { activePostV2 = post; return triggerBombExecutionV2(post, true); };
 
 function cleanupGhostOutputsV2(node) {
     try {
@@ -294,7 +316,7 @@ function setupNodeHooksV2(node) {
         manageChildTargetInputsV2(node);
     }
 
-    if ((isMaster || isChild) && node.widgets) {
+    if ((isMaster || isChild || node.properties?.hkmc_latent_settings || node.properties?.hkmc_upscale_settings || node.inputs?.some(input => input.name === "latent_signal")) && node.widgets) {
         node.widgets.forEach(w => {
             if (!w._bomb_v2_cb_hooked) {
                 w._bomb_v2_cb_hooked = true;
@@ -332,11 +354,10 @@ app.registerExtension({
         setTimeout(triggerBombExecutionV2, 250);
 
         if (!window._hkmc_bomb_v2_interval) {
-            //動作確認中 window._hkmc_bomb_interval_v2 = setInterval(triggerBombExecutionV2, 300);
         }
     },
 
     async beforeQueuePrompt() {
-        triggerBombExecutionV2();
+        triggerBombExecutionV2(null, true);
     }
 });
